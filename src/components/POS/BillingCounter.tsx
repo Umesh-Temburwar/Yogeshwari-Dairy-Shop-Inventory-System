@@ -48,7 +48,7 @@ import { searchProductByBarcodeOnline } from '../../lib/barcodeService';
 import { requestMotionPermission, isMobileDevice } from '../../hooks/useShakeDetector';
 import { useLocalStorage } from '../../hooks/useLocalStorage';
 import confetti from 'canvas-confetti';
-import { playSuccessChime, playBeepSound } from '../../utils/audioUtils';
+import { playSuccessChime, playBeepSound, unlockAudioFeedback } from '../../utils/audioUtils';
 import { useAuth } from '../../context/AuthContext';
 import { formatSaleDateTime, formatSaleDate, formatSaleTime } from '../../lib/dateUtils';
 
@@ -1092,7 +1092,26 @@ export const BillingCounter: React.FC = () => {
                 onChange={setSearchQuery}
                 onClear={() => setSearchQuery('')}
                 placeholder={t('searchPlaceholder')}
-                onScanBarcode={() => setShowBarcodeScanner(true)}
+                onScanBarcode={() => {
+                  unlockAudioFeedback();
+                  setShowBarcodeScanner(true);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    const q = searchQuery.trim();
+                    if (filteredProducts.length === 1) {
+                      e.preventDefault();
+                      playBeepSound();
+                      addToCart(filteredProducts[0], 1);
+                      setSearchQuery('');
+                    } else if (filteredProducts.length === 0 && /^\d{5,}$/.test(q)) {
+                      e.preventDefault();
+                      playBeepSound();
+                      setQuickRegisterBarcode(q);
+                      setShowQuickRegisterModal(true);
+                    }
+                  }
+                }}
               />
 
               {/* Single "Filters" button (opens Brand and More options bottom sheet) */}
@@ -1212,9 +1231,11 @@ export const BillingCounter: React.FC = () => {
                   if (e.key === 'Enter') {
                     const q = searchQuery.trim();
                     if (filteredProducts.length === 1) {
+                      playBeepSound();
                       addToCart(filteredProducts[0], 1);
                       setSearchQuery('');
                     } else if (filteredProducts.length === 0 && /^\d{5,}$/.test(q)) {
+                      playBeepSound();
                       setQuickRegisterBarcode(q);
                       setShowQuickRegisterModal(true);
                     }
@@ -1236,7 +1257,10 @@ export const BillingCounter: React.FC = () => {
 
             <button
               type="button"
-              onClick={() => setShowBarcodeScanner(true)}
+              onClick={() => {
+                unlockAudioFeedback();
+                setShowBarcodeScanner(true);
+              }}
               aria-label="Camera Barcode Scanner"
               className="w-10 sm:w-auto h-10 px-0 sm:px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center gap-1.5 text-xs font-bold shadow-xs active:scale-[0.97] transition-all shrink-0 cursor-pointer"
               title={'Camera Barcode Scanner'}

@@ -13,10 +13,9 @@ import { validateBarcode, BarcodeValidationResult } from '../../utils/barcodeChe
 import { useStore } from '../../context/StoreContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { Product, ProductCategory, ProductUnit } from '../../types';
-import { playBeepSound } from '../../utils/audioUtils';
+import { playBeepSound, playSuccessChime, unlockAudioFeedback } from '../../utils/audioUtils';
 import { supabase } from '../../lib/supabase';
 import { searchProductByBarcodeOnline } from '../../lib/barcodeService';
-import { playSuccessChime } from '../../utils/audioUtils';
 import { requestNativeCameraPermission } from '../../services/capacitorService';
 import {
   isSpeechRecognitionSupported,
@@ -100,6 +99,7 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
     if (step !== 'scan') return;
     const clean = barcodeInput.trim();
     if ((clean.length === 12 || clean.length === 13) && /^\d+$/.test(clean)) {
+      playBeepSound();
       lookupBarcode(clean);
     }
   }, [barcodeInput, step]);
@@ -297,6 +297,7 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
   };
 
   const startCamera = async () => {
+    unlockAudioFeedback();
     stopCamera();
     const sessionId = ++cameraSessionRef.current;
     setIsStartingCamera(true);
@@ -596,6 +597,7 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
 
   // AI OCR Fallback for damaged or scratched barcode labels
   const handleTriggerOcr = async () => {
+    unlockAudioFeedback();
     if (!videoRef.current || isOcrRunning) return;
     setIsOcrRunning(true);
     try {
@@ -723,6 +725,7 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
   }, [isOpen, initialProduct, initialBarcode, forceRegisterNew]);
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    unlockAudioFeedback();
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -1144,7 +1147,11 @@ export const BarcodeStockInModal: React.FC<BarcodeStockInModalProps> = ({
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (barcodeInput.trim()) lookupBarcode(barcodeInput);
+                  unlockAudioFeedback();
+                  if (barcodeInput.trim()) {
+                    playBeepSound();
+                    lookupBarcode(barcodeInput);
+                  }
                 }}
                 className="flex gap-2"
               >

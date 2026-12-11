@@ -13,7 +13,7 @@ import { validateBarcode, BarcodeValidationResult } from '../../utils/barcodeChe
 import { useStore } from '../../context/StoreContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { Product } from '../../types';
-import { playBeepSound } from '../../utils/audioUtils';
+import { playBeepSound, unlockAudioFeedback } from '../../utils/audioUtils';
 import { searchProductByBarcodeOnline } from '../../lib/barcodeService';
 import { ProductImage } from '../Common/ProductImage';
 import { QuickProductRegisterModal } from './QuickProductRegisterModal';
@@ -115,6 +115,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
 
   // Start Camera with back-camera (environment) preference
   const startCamera = async () => {
+    unlockAudioFeedback();
     stopCamera();
     const sessionId = ++cameraSessionRef.current;
     setIsScanning(true);
@@ -411,6 +412,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
 
   // Trigger AI OCR Fallback for damaged/scratched barcodes
   const handleTriggerOcr = async () => {
+    unlockAudioFeedback();
     if (!videoRef.current || isOcrRunning) return;
     setIsOcrRunning(true);
     try {
@@ -499,6 +501,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
 
   const handleManualSearch = (e: React.FormEvent) => {
     e.preventDefault();
+    unlockAudioFeedback();
     const clean = manualInput.replace(/[\s\-]/g, '').trim();
     if (clean) {
       handleBarcodeDetected(clean);
@@ -506,6 +509,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   };
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    unlockAudioFeedback();
     const file = e.target.files?.[0];
     if (!file) return;
 

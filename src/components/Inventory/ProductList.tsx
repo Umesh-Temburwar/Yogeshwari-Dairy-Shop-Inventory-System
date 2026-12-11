@@ -51,6 +51,7 @@ import { PromotionalBannersModal } from '../Admin/PromotionalBannersModal';
 import { BrandLogoManagerModal } from '../Admin/BrandLogoManagerModal';
 import { searchProductByBarcodeOnline } from '../../lib/barcodeService';
 import { supabase } from '../../lib/supabase';
+import { playBeepSound, unlockAudioFeedback } from '../../utils/audioUtils';
 
 interface ProductListProps {
   onOpenAddProduct: () => void;
@@ -1014,7 +1015,18 @@ export const ProductList: React.FC<ProductListProps> = ({
             onChange={setSearchQuery}
             onClear={() => setSearchQuery('')}
             placeholder="Search products or barcode..."
-            onScanBarcode={() => setShowBarcodeScanner(true)}
+            onScanBarcode={() => {
+              unlockAudioFeedback();
+              setShowBarcodeScanner(true);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                const q = searchQuery.trim();
+                if (/^\d{5,}$/.test(q) || filteredProducts.length === 1) {
+                  playBeepSound();
+                }
+              }
+            }}
           />
 
           {/* Brand Filter Bottom Sheet Button */}

@@ -12,6 +12,7 @@ export interface SearchBarProps {
   onClear?: () => void;
   placeholder?: string;
   onScanBarcode?: () => void;
+  onKeyDown?: React.KeyboardEventHandler<HTMLInputElement>;
   barcodeActive?: boolean;
   className?: string;
   autoFocus?: boolean;
@@ -24,6 +25,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
   onClear,
   placeholder = 'Search products or scan barcode...',
   onScanBarcode,
+  onKeyDown,
   barcodeActive = false,
   className = '',
   autoFocus = false,
@@ -44,6 +46,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
         type="search"
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onKeyDown={onKeyDown}
         placeholder={placeholder}
         autoFocus={autoFocus}
         disabled={disabled}

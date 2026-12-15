@@ -8,11 +8,30 @@
 
 BEGIN;
 
-DROP FUNCTION IF EXISTS public.fn_transition_ecommerce_order_status(UUID, TEXT, UUID, TEXT, TEXT, TEXT);
-DROP FUNCTION IF EXISTS public.fn_expire_stale_stock_reservations();
-DROP FUNCTION IF EXISTS public.is_assigned_rider(UUID, UUID);
-DROP FUNCTION IF EXISTS public.is_store_operator();
+-- 1. Restore pre-Phase-85 RLS policies on ecommerce_orders (removes dependency on is_assigned_rider & is_store_operator)
+DROP POLICY IF EXISTS "ecommerce_orders_select" ON public.ecommerce_orders;
+CREATE POLICY "ecommerce_orders_select"
+    ON public.ecommerce_orders FOR SELECT
+    USING (
+        auth.uid() = customer_id
+        OR public.is_dairy_staff()
+        OR auth.uid() = assigned_rider_id
+        OR auth.role() = 'anon'
+    );
 
+DROP POLICY IF EXISTS "ecommerce_orders_update" ON public.ecommerce_orders;
+CREATE POLICY "ecommerce_orders_update"
+    ON public.ecommerce_orders FOR UPDATE
+    USING (
+        public.is_dairy_staff()
+        OR auth.uid() = assigned_rider_id
+    )
+    WITH CHECK (
+        public.is_dairy_staff()
+        OR auth.uid() = assigned_rider_id
+    );
+
+-- 2. Drop Phase 85 tables first (removes policies referencing is_store_operator)
 DROP TABLE IF EXISTS public.audit_logs CASCADE;
 DROP TABLE IF EXISTS public.app_notifications CASCADE;
 DROP TABLE IF EXISTS public.rider_cod_settlements CASCADE;
@@ -21,6 +40,12 @@ DROP TABLE IF EXISTS public.rider_location_logs CASCADE;
 ALTER TABLE public.ecommerce_orders DROP CONSTRAINT IF EXISTS fk_ecommerce_orders_rider_id;
 DROP TABLE IF EXISTS public.riders CASCADE;
 DROP TABLE IF EXISTS public.delivery_zones CASCADE;
+
+-- 3. Drop Phase 85 helper functions cleanly
+DROP FUNCTION IF EXISTS public.fn_transition_ecommerce_order_status(UUID, TEXT, UUID, TEXT, TEXT, TEXT);
+DROP FUNCTION IF EXISTS public.fn_expire_stale_stock_reservations();
+DROP FUNCTION IF EXISTS public.is_assigned_rider(UUID, UUID) CASCADE;
+DROP FUNCTION IF EXISTS public.is_store_operator() CASCADE;
 
 ALTER TABLE public.ecommerce_orders DROP CONSTRAINT IF EXISTS chk_ecommerce_orders_status_v2;
 ALTER TABLE public.ecommerce_orders

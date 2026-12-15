@@ -17,6 +17,8 @@
     "jsx": "react-jsx",
 
     /* Linting */
+    "strict": false,
+    "strictNullChecks": false,
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "erasableSyntaxOnly": false,

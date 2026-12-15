@@ -18,7 +18,7 @@ import {
   Copy,
   Check,
 } from 'lucide-react';
-import { EcommerceOrder, EcommerceOrderStatus } from '@/types';
+import { EcommerceOrder, EcommerceOrderStatus } from '../../types';
 
 interface DeliveryNavigationModalProps {
   order: EcommerceOrder;

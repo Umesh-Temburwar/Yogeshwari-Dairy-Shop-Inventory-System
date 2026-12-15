@@ -655,7 +655,8 @@ export function startMobileVoiceRecognition(options: {
       if (!perm.granted) {
         hadError = true;
         finished = true;
-        options.onError?.(perm.errorCode, getVoiceErrorMessage(perm.errorCode));
+        const errCode = 'errorCode' in perm ? perm.errorCode : 'not-allowed';
+        options.onError?.(errCode, getVoiceErrorMessage(errCode));
         options.onEnd?.();
         return;
       }

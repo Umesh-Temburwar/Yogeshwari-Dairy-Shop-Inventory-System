@@ -269,7 +269,8 @@ export const VoiceFormAssistant: React.FC<VoiceFormAssistantProps> = ({
     if (isMobileVoiceDevice()) {
       const perm = await ensureMobileMicrophonePermission();
       if (!perm.granted) {
-        setErrorMessage(getVoiceErrorMessage(perm.errorCode));
+        const errCode = 'errorCode' in perm ? perm.errorCode : 'not-allowed';
+        setErrorMessage(getVoiceErrorMessage(errCode));
         return;
       }
     }

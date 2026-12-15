@@ -39,6 +39,7 @@ export interface Product {
   selling_price: number;
   stock_quantity: number;
   min_stock_alert: number;
+  shelf_life_days?: number;
   barcode?: string;
   image_url?: string;
   image_source?: string;
@@ -105,6 +106,7 @@ export interface Sale {
   created_by_role?: UserRole;
   admin_slot?: 1 | 2 | null;
   counter_name?: string;
+  idempotency_key?: string;
 }
 
 export type ExpiryStatus =

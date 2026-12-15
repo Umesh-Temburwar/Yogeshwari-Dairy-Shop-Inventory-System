@@ -2017,9 +2017,9 @@ export const EcommerceOrdersView: React.FC = () => {
           orderId={assignRiderOrder.id}
           orderNumber={assignRiderOrder.order_no}
           customerName={assignRiderOrder.customer_name}
-          currentRiderName={assignRiderOrder.delivery_partner_name}
-          currentRiderPhone={assignRiderOrder.delivery_partner_phone}
-          currentRiderVehicle={assignRiderOrder.delivery_partner_vehicle}
+          currentRiderName={assignRiderOrder.delivery_partner_name ?? undefined}
+          currentRiderPhone={assignRiderOrder.delivery_partner_phone ?? undefined}
+          currentRiderVehicle={assignRiderOrder.delivery_partner_vehicle ?? undefined}
           onRiderAssigned={(rider) => {
             setOrders((prev) =>
               prev.map((o) =>

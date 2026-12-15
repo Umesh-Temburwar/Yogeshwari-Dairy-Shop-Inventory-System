@@ -524,7 +524,7 @@ export const BillingCounter: React.FC = () => {
     const brandProducts = products.filter(
       (p) => (p.brand || '').trim().toLowerCase() === selectedBrand.toLowerCase()
     );
-    const categoryIdsWithBrand = new Set(brandProducts.map((p) => p.category));
+    const categoryIdsWithBrand = new Set<string>(brandProducts.map((p) => p.category));
     const inStockBrandCount = brandProducts.filter((p) => p.stock_quantity > 0).length;
 
     const brandSpecificCategories = categories.filter(

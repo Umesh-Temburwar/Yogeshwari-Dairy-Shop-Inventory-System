@@ -32,6 +32,7 @@ ALTER TABLE public.ecommerce_orders
     DROP COLUMN IF EXISTS ready_for_pickup_at,
     DROP COLUMN IF EXISTS rider_accepted_at,
     DROP COLUMN IF EXISTS delivery_otp_hash,
+    DROP COLUMN IF EXISTS delivery_otp_encrypted,
     DROP COLUMN IF EXISTS delivery_otp_expires_at,
     DROP COLUMN IF EXISTS otp_attempt_count,
     DROP COLUMN IF EXISTS failed_reason,

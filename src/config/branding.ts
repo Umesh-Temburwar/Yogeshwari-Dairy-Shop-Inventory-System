@@ -8,6 +8,7 @@ export const PLATFORM_BRANDING = {
   appName: 'Quicker Store',
   appHandle: 'quickerstore',
   appSubtitle: 'Store Partner Platform',
+  appDescription: 'Inventory, POS and Quick-Commerce Store Management',
   apps: {
     customer: {
       name: 'Quicker',

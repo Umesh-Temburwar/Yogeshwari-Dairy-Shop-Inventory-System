@@ -109,7 +109,7 @@ export const getAssignedOrders = async (actorId: string, status?: string) => {
   if (status && status !== 'ALL') {
     list = list.filter((o) => o.order_status === status);
   }
-  return list.map(({ delivery_otp_hash: _h, ...safe }) => safe);
+  return list.map(({ delivery_otp_hash: _h, delivery_otp_encrypted: _e, ...safe }) => safe);
 };
 
 export const acceptAssignedOrder = async (orderId: string, actorId: string) => {
@@ -367,7 +367,7 @@ export const completeDeliveryWithOtp = async (
       order.delivered_at = nowIso;
       order.cod_collected_amount = codCollected;
       order.cod_collected_at = order.payment_method === 'COD' ? nowIso : null;
-      const { delivery_otp_hash: _h, ...safe } = order;
+      const { delivery_otp_hash: _h, delivery_otp_encrypted: _e, ...safe } = order;
       return safe;
     }
 

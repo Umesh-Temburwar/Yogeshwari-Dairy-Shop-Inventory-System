@@ -18,6 +18,8 @@ import {
   DELIVERY_OTP_TTL_MINUTES,
   generateDeliveryOtp,
   hashDeliveryOtp,
+  encryptDeliveryOtp,
+  decryptDeliveryOtp,
 } from '../utils/orderLifecycle.js';
 import { initialProducts, initialCategories } from './storeFallback.js';
 import crypto from 'crypto';
@@ -731,6 +733,7 @@ export const assignOrderRider = async (
   const nowIso = new Date().toISOString();
   const deliveryOtp = generateDeliveryOtp();
   const otpHash = hashDeliveryOtp(orderId, deliveryOtp);
+  const otpEncrypted = encryptDeliveryOtp(orderId, deliveryOtp);
   const otpExpiresAt = new Date(Date.now() + DELIVERY_OTP_TTL_MINUTES * 60 * 1000).toISOString();
 
   const updates: Record<string, unknown> = {
@@ -788,6 +791,7 @@ export const assignOrderRider = async (
       const extendedPayload: Record<string, unknown> = {
         ...updates,
         delivery_otp_hash: otpHash,
+        delivery_otp_encrypted: otpEncrypted,
         delivery_otp_expires_at: otpExpiresAt,
         otp_attempt_count: 0,
         ...(canSetRiderAssigned ? { order_status: 'RIDER_ASSIGNED' } : {}),
@@ -818,7 +822,7 @@ export const assignOrderRider = async (
           ]);
         } catch {}
 
-        const { delivery_otp_hash: _hidden, ...safeOrder } = data as Record<string, any>;
+        const safeOrder = sanitizeOrderRecord(data as Record<string, any>);
         return { ...safeOrder, delivery_otp_preview: deliveryOtp };
       }
 
@@ -831,9 +835,10 @@ export const assignOrderRider = async (
         .single();
 
       if (!legacyErr && legacyData) {
-        return { ...legacyData, delivery_otp_preview: deliveryOtp };
+        return { ...sanitizeOrderRecord(legacyData as Record<string, any>), delivery_otp_preview: deliveryOtp };
       }
-    } catch {
+    } catch (err) {
+      if (err instanceof AppError) throw err;
       // Fall through to mock storage fallback below
     }
   }
@@ -873,12 +878,12 @@ export const assignOrderRider = async (
     ...updates,
     order_status: nextStatus,
     delivery_otp_hash: otpHash,
+    delivery_otp_encrypted: otpEncrypted,
     delivery_otp_expires_at: otpExpiresAt,
     otp_attempt_count: 0,
   };
 
-  const { delivery_otp_hash: _hidden, ...safeMock } = mockEcommerceOrders[idx];
-  return { ...safeMock, delivery_otp_preview: deliveryOtp };
+  return { ...sanitizeOrderRecord(mockEcommerceOrders[idx]), delivery_otp_preview: deliveryOtp };
 };
 
 // ============================================================================
@@ -1155,6 +1160,20 @@ export const getOrderById = async (
   isStaff = false,
   actorRole?: string
 ) => {
+  const attachAuthorizedCustomerOtp = (order: Record<string, any>) => {
+    const safeOrder = sanitizeOrderRecord(order) as Record<string, any>;
+    const isAuthorizedCustomerOwner =
+      actorRole !== 'delivery_boy' && !isStaff && order.customer_id === userId;
+    const isOtpActiveStatus = ['RIDER_ASSIGNED', 'OUT_FOR_DELIVERY'].includes(order.order_status);
+    if (isAuthorizedCustomerOwner && isOtpActiveStatus && order.delivery_otp_encrypted) {
+      const plaintextOtp = decryptDeliveryOtp(order.id, order.delivery_otp_encrypted);
+      if (plaintextOtp) {
+        safeOrder.delivery_otp = plaintextOtp;
+      }
+    }
+    return safeOrder;
+  };
+
   if (isSupabaseConfigured() && supabaseClient) {
     const client = supabaseAdmin || supabaseClient;
     const { data, error } = await client
@@ -1173,7 +1192,7 @@ export const getOrderById = async (
       throw new AppError('Unauthorized to view this order', 403, 'FORBIDDEN');
     }
 
-    return sanitizeOrderRecord(data);
+    return attachAuthorizedCustomerOtp(data);
   }
 
   const o = mockEcommerceOrders.find((ord) => ord.id === orderId);
@@ -1187,7 +1206,7 @@ export const getOrderById = async (
     throw new AppError('Unauthorized to view this order', 403, 'FORBIDDEN');
   }
 
-  return sanitizeOrderRecord(o);
+  return attachAuthorizedCustomerOtp(o);
 };
 
 export const cancelCustomerOrder = async (orderId: string, userId: string, reason: string) => {
@@ -1245,9 +1264,11 @@ export const cancelCustomerOrder = async (orderId: string, userId: string, reaso
 // ============================================================================
 // ADMIN WORKFLOW (Staff Order Management, FEFO Picking & Zones)
 // ============================================================================
-const sanitizeOrderRecord = <T extends Record<string, any>>(order: T): Omit<T, 'delivery_otp_hash'> => {
+const sanitizeOrderRecord = <T extends Record<string, any>>(
+  order: T
+): Omit<T, 'delivery_otp_hash' | 'delivery_otp_encrypted'> => {
   if (!order || typeof order !== 'object') return order;
-  const { delivery_otp_hash: _otpHash, ...rest } = order;
+  const { delivery_otp_hash: _otpHash, delivery_otp_encrypted: _otpEnc, ...rest } = order;
   return rest;
 };
 

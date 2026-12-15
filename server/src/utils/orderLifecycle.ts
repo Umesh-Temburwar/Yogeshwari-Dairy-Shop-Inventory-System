@@ -105,3 +105,38 @@ export const verifyDeliveryOtpHash = (
   if (a.length !== b.length) return false;
   return crypto.timingSafeEqual(a, b);
 };
+
+const getOtpCipherKey = (): Buffer => {
+  return crypto.createHash('sha256').update(OTP_SECRET).digest();
+};
+
+/**
+ * Encrypts the delivery OTP using AES-256-GCM bound to orderId (AAD),
+ * so only the server can decrypt it for the verified order owner during active delivery.
+ */
+export const encryptDeliveryOtp = (orderId: string, otp: string): string => {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', getOtpCipherKey(), iv);
+  cipher.setAAD(Buffer.from(orderId, 'utf8'));
+  const encrypted = Buffer.concat([cipher.update(otp.trim(), 'utf8'), cipher.final()]);
+  const authTag = cipher.getAuthTag();
+  return `${iv.toString('hex')}:${authTag.toString('hex')}:${encrypted.toString('hex')}`;
+};
+
+export const decryptDeliveryOtp = (orderId: string, encoded?: string | null): string | null => {
+  if (!encoded) return null;
+  const parts = encoded.split(':');
+  if (parts.length !== 3) return null;
+  try {
+    const iv = Buffer.from(parts[0], 'hex');
+    const authTag = Buffer.from(parts[1], 'hex');
+    const ciphertext = Buffer.from(parts[2], 'hex');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', getOtpCipherKey(), iv);
+    decipher.setAAD(Buffer.from(orderId, 'utf8'));
+    decipher.setAuthTag(authTag);
+    const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+    return decrypted.toString('utf8');
+  } catch {
+    return null;
+  }
+};

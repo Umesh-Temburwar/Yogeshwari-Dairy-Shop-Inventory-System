@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import ydoLogo from '../assets/YDO_logo.jpg';
+import { QuickerStoreLogo } from './Common/QuickerStoreLogo';
+import { useActiveStoreProfile } from '../services/storeProfileService';
 import { useStore, AppView } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
@@ -76,6 +77,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const { activeView, setActiveView, metrics } = useStore();
   const { t, tr } = useLanguage();
+  const activeStore = useActiveStoreProfile();
   const { user, role, setRole, signOut, avatarUrl, hasCustomAvatar, ownerAvatarUrl } = useAuth();
 
   // Collapsible group state persisted in localStorage
@@ -490,30 +492,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
           {!rail ? (
             <>
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-full bg-white p-0.5 border border-emerald-500/40 shrink-0 overflow-hidden">
-                  <img
-                    src={ydoLogo}
-                    alt="Yogeshwari Dairy"
-                    className="w-full h-full rounded-full object-cover"
-                    onError={(e) => {
-                      const target = e.currentTarget;
-                      if (!target.src.endsWith('/YDO_logo.png')) {
-                        target.src = '/YDO_logo.png';
-                      }
-                    }}
-                  />
-                </div>
+                <QuickerStoreLogo size="sm" showWordmark={false} />
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
                     <span className="text-[14px] font-extrabold text-slate-900 dark:text-[#E7F0EC] tracking-tight truncate">
-                      {PLATFORM_BRANDING.appHandle}
+                      {PLATFORM_BRANDING.appName}
                     </span>
                     <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 shrink-0">
                       POS
                     </span>
                   </div>
                   <div className="text-[10px] font-medium text-slate-500 dark:text-[#8FA69C] truncate">
-                    {PLATFORM_BRANDING.activeStore.name} • {PLATFORM_BRANDING.activeStore.id}
+                    {activeStore.name} • {activeStore.code}
                   </div>
                 </div>
               </div>

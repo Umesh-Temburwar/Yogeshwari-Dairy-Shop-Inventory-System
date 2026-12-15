@@ -60,6 +60,9 @@ import {
   ToggleSwitch
 } from './SettingsPrimitives';
 import { CURRENT_APP_VERSION, CURRENT_BUILD_NUMBER } from '../../config/appVersion';
+import { PLATFORM_BRANDING } from '../../config/branding';
+import { useActiveStoreProfile } from '../../services/storeProfileService';
+import { QuickerStoreLogo } from '../Common/QuickerStoreLogo';
 
 interface SettingsPageProps {
   onOpenChangePasscode: () => void;
@@ -91,6 +94,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     triggerGlobalBillingScanner
   } = useStore();
   const { resolvedTheme, toggleTheme } = useTheme();
+  const activeStore = useActiveStoreProfile();
   const {
     user,
     role,
@@ -1040,10 +1044,38 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             icon={<Download className="w-5 h-5" />}
             tone="teal"
             title="Download / Install Official APK"
-            subtitle="Install official Yogeshwari Dairy app for Android"
+            subtitle={`Install official ${PLATFORM_BRANDING.appName} app for Android`}
             onClick={onOpenAppDownload}
             showChevron
           />
+        </SettingSection>
+
+        {/* ABOUT QUICKER STORE & ACTIVE BUSINESS */}
+        <SettingSection title="ABOUT PLATFORM & ACTIVE STORE">
+          <div className="p-4 space-y-3 bg-white dark:bg-[#131F1B]">
+            <div className="flex items-center justify-between gap-3">
+              <QuickerStoreLogo size="md" showWordmark showSubtitle />
+              <span className="px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/40 shrink-0">
+                v{CURRENT_APP_VERSION}
+              </span>
+            </div>
+            <p className="text-xs text-slate-600 dark:text-[#8FA69C]">
+              {PLATFORM_BRANDING.appDescription} &bull; {PLATFORM_BRANDING.tagline}
+            </p>
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#1A2A25] border border-slate-200/80 dark:border-[#24352F] space-y-1 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-slate-800 dark:text-white">
+                  Active Store: {activeStore.name}
+                </span>
+                <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">
+                  {activeStore.code}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-[#8FA69C]">
+                {activeStore.address}, {activeStore.city} - {activeStore.pincode} &bull; {activeStore.phone}
+              </p>
+            </div>
+          </div>
         </SettingSection>
 
         {/* SECTION 5: DATA & PHOTOS */}

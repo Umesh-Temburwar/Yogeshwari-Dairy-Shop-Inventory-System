@@ -174,7 +174,35 @@ describe('Quick-Commerce Store Partner, Rider & Super Admin Suite', { timeout: 2
       expect(assignRes.body.data.order_status).toBe('RIDER_ASSIGNED');
       expect(assignRes.body.data.delivery_otp_preview).toMatch(/^\d{4}$/);
       expect(assignRes.body.data).not.toHaveProperty('delivery_otp_hash');
+      expect(assignRes.body.data).not.toHaveProperty('delivery_otp_encrypted');
       capturedOtp = assignRes.body.data.delivery_otp_preview;
+
+      // Authorized customer owner receives plaintext delivery_otp without hash/ciphertext leak
+      const customerRead = await request(app)
+        .get(`/api/v1/ecommerce/orders/${orderId}`)
+        .set('Authorization', 'Bearer dev-token-customer-alice');
+      expect(customerRead.status).toBe(200);
+      expect(customerRead.body.data.delivery_otp).toBe(capturedOtp);
+      expect(customerRead.body.data).not.toHaveProperty('delivery_otp_hash');
+      expect(customerRead.body.data).not.toHaveProperty('delivery_otp_encrypted');
+
+      // Assigned rider MUST NOT see delivery_otp via /rider/orders or /ecommerce/orders/:id
+      const riderOrdersRes = await request(app)
+        .get('/api/v1/rider/orders')
+        .set('Authorization', `Bearer ${rider1Token}`);
+      expect(riderOrdersRes.status).toBe(200);
+      const riderRow = riderOrdersRes.body.data.find((o: any) => o.id === orderId);
+      expect(riderRow).toBeDefined();
+      expect(riderRow).not.toHaveProperty('delivery_otp');
+      expect(riderRow).not.toHaveProperty('delivery_otp_hash');
+      expect(riderRow).not.toHaveProperty('delivery_otp_encrypted');
+
+      const riderDetailRes = await request(app)
+        .get(`/api/v1/ecommerce/orders/${orderId}`)
+        .set('Authorization', `Bearer ${rider1Token}`);
+      expect(riderDetailRes.status).toBe(200);
+      expect(riderDetailRes.body.data).not.toHaveProperty('delivery_otp');
+      expect(riderDetailRes.body.data).not.toHaveProperty('delivery_otp_hash');
     });
 
     it('enforces strict rider isolation: rider 2 cannot access, pickup, or complete rider 1 order', async () => {
@@ -339,6 +367,17 @@ describe('Quick-Commerce Store Partner, Rider & Super Admin Suite', { timeout: 2
       expect(cancel2.status).toBe(200);
       const afterDuplicateCancel = await ecommerceService.getPublicProductById(prodId);
       expect(afterDuplicateCancel.available_stock).toBe(10);
+    });
+  });
+
+  describe('5. Quicker Platform Health & Single Active Store Identity', () => {
+    it('GET /health reports Quicker ecosystem metadata and active store YOGESHWARI_MAIN', async () => {
+      const res = await request(app).get('/health');
+      expect(res.status).toBe(200);
+      expect(res.body.data.platform).toBe('Quicker');
+      expect(res.body.data.service).toBe('quicker-backend');
+      expect(res.body.data.active_store.id).toBe('YOGESHWARI_MAIN');
+      expect(res.body.data.active_store.name).toBe('Yogeshwari Dairy Products');
     });
   });
 });

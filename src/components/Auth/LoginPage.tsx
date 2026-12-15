@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import ydoLogo from '../../assets/YDO_logo.jpg';
+import { QuickerStoreLogo } from '../Common/QuickerStoreLogo';
+import { useActiveStoreProfile } from '../../services/storeProfileService';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -44,6 +45,7 @@ export const LoginPage: React.FC = () => {
   } = useAuth();
   const { language, setLanguage, t } = useLanguage();
   const { resolvedTheme, setTheme } = useTheme();
+  const activeStore = useActiveStoreProfile();
 
   // Mode: 'signin' | 'signup' | 'forgot'
   const [mode, setMode] = useState<'signin' | 'signup' | 'forgot'>('signin');
@@ -334,32 +336,20 @@ export const LoginPage: React.FC = () => {
         <div className="absolute top-0 right-0 w-80 h-80 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute bottom-0 left-0 w-80 h-80 bg-teal-500/10 rounded-full blur-3xl pointer-events-none" />
 
-        {/* Top Branding (YDO Logo + Dairy Shop Name - sitting prominently on top of the photo) */}
-        <div className="relative z-10 flex items-center gap-3.5 bg-black/40 backdrop-blur-md px-4 py-2.5 rounded-full border border-white/20 w-fit shadow-xl">
-          <div className="w-13 h-13 xl:w-16 xl:h-16 rounded-full bg-white p-0.5 shadow-md border-2 border-emerald-400/50 shrink-0 overflow-hidden flex items-center justify-center">
-            <img
-              src={ydoLogo}
-              alt="Yogeshwari Dairy Logo"
-              className="w-full h-full rounded-full object-cover scale-105"
-              onError={(e) => {
-                const target = e.currentTarget;
-                if (!target.src.endsWith('/YDO_logo.png')) {
-                  target.src = '/YDO_logo.png';
-                }
-              }}
-            />
-          </div>
+        {/* Top Branding (Quicker Store Mark + Active Business Card) */}
+        <div className="relative z-10 flex items-center gap-3.5 bg-black/45 backdrop-blur-md px-4 py-2.5 rounded-2xl border border-white/20 w-fit shadow-xl">
+          <QuickerStoreLogo size="md" showWordmark={false} />
           <div className="pr-2">
             <div className="flex items-center gap-2">
               <h1 className="text-base xl:text-xl font-black tracking-tight text-white leading-tight">
                 {PLATFORM_BRANDING.appName}
               </h1>
               <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-[10px] font-mono font-bold">
-                {PLATFORM_BRANDING.appHandle}
+                {activeStore.code}
               </span>
             </div>
             <span className="text-[11px] font-semibold text-emerald-300 block">
-              {PLATFORM_BRANDING.appSubtitle} &bull; Active Store: {t('shopName')} ({PLATFORM_BRANDING.activeStore.id})
+              {PLATFORM_BRANDING.appSubtitle} &bull; Active Store: {activeStore.name}
             </span>
           </div>
         </div>
@@ -493,44 +483,34 @@ export const LoginPage: React.FC = () => {
             id="auth-form-card"
             className="w-full max-w-[420px] bg-white/95 dark:bg-[#131F1B]/95 backdrop-blur-xl rounded-3xl p-5 sm:p-7 border border-slate-200/90 dark:border-[#24352F] shadow-xl transition-all relative overflow-hidden"
           >
-            {/* Elegant Background Logo Watermark (Centered directly inside login box) */}
+            {/* Subtle Quicker Store Emblem Watermark */}
             <div 
               aria-hidden="true" 
               className="absolute inset-0 flex items-center justify-center pointer-events-none select-none overflow-hidden z-0"
             >
               <img 
-                src={ydoLogo} 
+                src="/quicker-store-icon.svg" 
                 alt="" 
-                className="w-64 h-64 sm:w-80 sm:h-80 object-contain rounded-full opacity-[0.05] dark:opacity-[0.07] grayscale contrast-125 filter pointer-events-none" 
+                className="w-64 h-64 sm:w-80 sm:h-80 object-contain opacity-[0.04] dark:opacity-[0.06] grayscale pointer-events-none" 
               />
             </div>
 
             {/* Foreground Content */}
             <div className="relative z-10">
 
-              {/* Single Professional Brand Crest & Header */}
+              {/* Single Professional Quicker Store Crest & Active Store Header */}
               <div className="mb-5 text-center">
-                <div className="w-14 h-14 sm:w-16 sm:h-16 mx-auto rounded-full bg-white dark:bg-[#1A2A25] p-1 border-2 border-emerald-500/50 ring-4 ring-emerald-500/15 shadow-md shrink-0 overflow-hidden flex items-center justify-center mb-2.5 transition-transform hover:scale-105">
-                  <img
-                    src={ydoLogo}
-                    alt="Yogeshwari Dairy Logo"
-                    className="w-full h-full rounded-full object-cover scale-105"
-                    onError={(e) => {
-                      const target = e.currentTarget;
-                      if (!target.src.endsWith('/YDO_logo.png')) {
-                        target.src = '/YDO_logo.png';
-                      }
-                    }}
-                  />
+                <div className="flex justify-center mb-2.5">
+                  <QuickerStoreLogo size="lg" showWordmark={false} />
                 </div>
                 <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight leading-tight">
-                  {PLATFORM_BRANDING.appHandle}
+                  {PLATFORM_BRANDING.appName}
                 </h2>
                 <span className="inline-block px-2 py-0.5 mt-0.5 rounded-full bg-emerald-100/70 dark:bg-emerald-950/60 text-[10px] font-extrabold text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40">
                   {PLATFORM_BRANDING.appSubtitle}
                 </span>
-                <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-1 font-semibold">
-                  Active Store: {t('shopName')} &bull; <span className="font-mono text-emerald-700 dark:text-emerald-400">{PLATFORM_BRANDING.activeStore.id}</span>
+                <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-1.5 font-semibold">
+                  Active Store: {activeStore.name} &bull; <span className="font-mono text-emerald-700 dark:text-emerald-400">{activeStore.code}</span>
                 </p>
                 <p className="text-xs text-slate-500 dark:text-[#8FA69C] mt-0.5 font-medium">
                   {mode === 'signin' && ('Sign in to continue')}

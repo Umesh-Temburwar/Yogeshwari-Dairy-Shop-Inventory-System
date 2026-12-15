@@ -134,6 +134,7 @@ ALTER TABLE public.ecommerce_orders
     ADD COLUMN IF NOT EXISTS ready_for_pickup_at TIMESTAMPTZ,
     ADD COLUMN IF NOT EXISTS rider_accepted_at TIMESTAMPTZ,
     ADD COLUMN IF NOT EXISTS delivery_otp_hash TEXT,
+    ADD COLUMN IF NOT EXISTS delivery_otp_encrypted TEXT,
     ADD COLUMN IF NOT EXISTS delivery_otp_expires_at TIMESTAMPTZ,
     ADD COLUMN IF NOT EXISTS otp_attempt_count INTEGER NOT NULL DEFAULT 0 CHECK (otp_attempt_count >= 0),
     ADD COLUMN IF NOT EXISTS failed_reason TEXT,

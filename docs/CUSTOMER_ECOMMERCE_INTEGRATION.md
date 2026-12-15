@@ -37,7 +37,13 @@ Map granular dark-store statuses smoothly alongside legacy `PREPARING`:
 - `FAILED_DELIVERY` -> Delivery Attempt Failed (Store reassigning)
 - `CANCELLED` / `REJECTED` -> Cancelled / Rejected
 
+## Secure Customer Delivery OTP Handling
+
+- When a rider is assigned (`RIDER_ASSIGNED` / `OUT_FOR_DELIVERY`), `quicker-backend` stores both a keyed HMAC-SHA256 `delivery_otp_hash` (for rate-limited verification) and an AES-256-GCM `delivery_otp_encrypted` payload bound to `orderId`.
+- `GET /api/v1/ecommerce/orders/:id` automatically decrypts and returns `delivery_otp` (e.g. `"4829"`) **only** to the verified customer owner (`customer_id === req.user.id`) while the order is `RIDER_ASSIGNED` or `OUT_FOR_DELIVERY`.
+- `delivery_otp_hash` and `delivery_otp_encrypted` are **never** returned by any endpoint, and `delivery_boy` / other users **never** see `delivery_otp`.
+
 ## Future / Pending Customer App Enhancements
 
-- Delivery OTP display endpoint for Customer tracking screen (`GET /orders/:id` currently hides `delivery_otp_hash`; store receives `delivery_otp_preview` on assignment; dedicated customer OTP notification trigger via `app_notifications` can be enabled once Customer App notification tray is wired).
+- Customer SMS/WhatsApp OTP notification dispatch (today `GET /orders/:id` delivers the OTP securely in the customer tracking API response).
 - Online UPI Payment Gateway Webhook verification (currently supports `COD` and `UPI`/`ONLINE` payment reference capture).

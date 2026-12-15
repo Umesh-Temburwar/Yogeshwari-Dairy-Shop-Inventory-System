@@ -10,7 +10,15 @@ import {
   CreateOrderInput,
   UpdateOrderStatusInput,
   AssignRiderInput,
+  UpdatePackingProgressInput,
+  UpsertDeliveryZonesInput,
 } from '../schemas/ecommerceSchemas.js';
+import {
+  assertValidOrderTransition,
+  DELIVERY_OTP_TTL_MINUTES,
+  generateDeliveryOtp,
+  hashDeliveryOtp,
+} from '../utils/orderLifecycle.js';
 import { initialProducts, initialCategories } from './storeFallback.js';
 import crypto from 'crypto';
 
@@ -703,11 +711,17 @@ export const assignOrderRider = async (
   actorId: string,
   actorRole: string
 ) => {
+  const nowIso = new Date().toISOString();
+  const deliveryOtp = generateDeliveryOtp();
+  const otpHash = hashDeliveryOtp(orderId, deliveryOtp);
+  const otpExpiresAt = new Date(Date.now() + DELIVERY_OTP_TTL_MINUTES * 60 * 1000).toISOString();
+
   const updates: Record<string, unknown> = {
     delivery_partner_name: input.rider_name,
     delivery_partner_phone: input.rider_phone,
     delivery_partner_vehicle: input.rider_vehicle || null,
-    updated_at: new Date().toISOString(),
+    assigned_at: nowIso,
+    updated_at: nowIso,
   };
 
   if (input.rider_id) {
@@ -720,14 +734,68 @@ export const assignOrderRider = async (
   if (isSupabaseConfigured() && supabaseClient) {
     try {
       const client = supabaseAdmin || supabaseClient;
+
+      // Read current status so we transition safely without downgrading OUT_FOR_DELIVERY
+      const { data: currentOrder } = await client
+        .from('ecommerce_orders')
+        .select('id, order_no, order_status')
+        .eq('id', orderId)
+        .single();
+
+      const canSetRiderAssigned =
+        currentOrder &&
+        ['CONFIRMED', 'PICKING', 'PACKING', 'PREPARING', 'READY_FOR_PICKUP', 'FAILED_DELIVERY'].includes(
+          currentOrder.order_status
+        );
+
+      const extendedPayload: Record<string, unknown> = {
+        ...updates,
+        delivery_otp_hash: otpHash,
+        delivery_otp_expires_at: otpExpiresAt,
+        otp_attempt_count: 0,
+        ...(canSetRiderAssigned ? { order_status: 'RIDER_ASSIGNED' } : {}),
+      };
+
       const { data, error } = await client
+        .from('ecommerce_orders')
+        .update(extendedPayload)
+        .eq('id', orderId)
+        .select('*')
+        .single();
+
+      if (!error && data) {
+        try {
+          await client.from('audit_logs').insert([
+            {
+              actor_id: actorId,
+              actor_role: actorRole,
+              action: 'RIDER_ASSIGNED',
+              entity_type: 'ecommerce_orders',
+              entity_id: orderId,
+              new_data: {
+                rider_id: input.rider_id || null,
+                rider_name: input.rider_name,
+                rider_phone: input.rider_phone,
+              },
+            },
+          ]);
+        } catch {}
+
+        const { delivery_otp_hash: _hidden, ...safeOrder } = data as Record<string, any>;
+        return { ...safeOrder, delivery_otp_preview: deliveryOtp };
+      }
+
+      // Backward-compatible retry when Phase 85 SQL columns/status check are not yet applied
+      const { data: legacyData, error: legacyErr } = await client
         .from('ecommerce_orders')
         .update(updates)
         .eq('id', orderId)
         .select('*')
         .single();
 
-      if (!error && data) return data;
+      if (!legacyErr && legacyData) {
+        return { ...legacyData, delivery_otp_preview: deliveryOtp };
+      }
     } catch {
       // Fall through to mock storage fallback below
     }
@@ -736,11 +804,22 @@ export const assignOrderRider = async (
   const idx = mockEcommerceOrders.findIndex((o) => o.id === orderId);
   if (idx === -1) throw new AppError('Order not found', 404, 'NOT_FOUND');
 
+  const curStatus = mockEcommerceOrders[idx].order_status;
+  const nextStatus = ['CONFIRMED', 'PICKING', 'PACKING', 'PREPARING', 'READY_FOR_PICKUP'].includes(curStatus)
+    ? 'RIDER_ASSIGNED'
+    : curStatus;
+
   mockEcommerceOrders[idx] = {
     ...mockEcommerceOrders[idx],
     ...updates,
+    order_status: nextStatus,
+    delivery_otp_hash: otpHash,
+    delivery_otp_expires_at: otpExpiresAt,
+    otp_attempt_count: 0,
   };
-  return mockEcommerceOrders[idx];
+
+  const { delivery_otp_hash: _hidden, ...safeMock } = mockEcommerceOrders[idx];
+  return { ...safeMock, delivery_otp_preview: deliveryOtp };
 };
 
 // ============================================================================
@@ -1055,52 +1134,131 @@ export const cancelCustomerOrder = async (orderId: string, userId: string, reaso
 };
 
 // ============================================================================
-// ADMIN WORKFLOW (Staff Order Management)
+// ADMIN WORKFLOW (Staff Order Management, FEFO Picking & Zones)
 // ============================================================================
-export const getAdminOrders = async (status?: string) => {
+const sanitizeOrderRecord = <T extends Record<string, any>>(order: T): Omit<T, 'delivery_otp_hash'> => {
+  if (!order || typeof order !== 'object') return order;
+  const { delivery_otp_hash: _otpHash, ...rest } = order;
+  return rest;
+};
+
+export const getAdminOrders = async (
+  status?: string,
+  actor?: { id: string; role: string }
+) => {
+  const isRiderOnly = actor?.role === 'delivery_boy';
+
   if (isSupabaseConfigured() && supabaseClient) {
     try {
-      let q = supabaseClient
+      const client = supabaseAdmin || supabaseClient;
+      let q = client
         .from('ecommerce_orders')
         .select('*, items:ecommerce_order_items(*)')
-        .order('created_at', { ascending: false });
+        .order('created_at', { ascending: false })
+        .limit(100);
 
       if (status && status !== 'ALL') {
         q = q.eq('order_status', status);
       }
+      if (isRiderOnly && actor?.id) {
+        q = q.eq('assigned_rider_id', actor.id);
+      }
 
       const { data, error } = await q;
-      if (!error && data) return data;
+      if (!error && data) return data.map(sanitizeOrderRecord);
     } catch {
       // Fallback below
     }
   }
 
-  if (status && status !== 'ALL') {
-    return mockEcommerceOrders.filter((o) => o.order_status === status);
+  let list = mockEcommerceOrders;
+  if (isRiderOnly && actor?.id) {
+    list = list.filter((o) => o.assigned_rider_id === actor.id);
   }
-  return mockEcommerceOrders;
+  if (status && status !== 'ALL') {
+    list = list.filter((o) => o.order_status === status);
+  }
+  return list.map(sanitizeOrderRecord);
 };
 
 export const updateOrderStatus = async (
   orderId: string,
   input: UpdateOrderStatusInput,
-  staffName: string
+  staffName: string,
+  actor?: { id: string; role: string }
 ) => {
   const client = supabaseAdmin || supabaseClient;
+  const isRiderActor = actor?.role === 'delivery_boy';
+
+  if (isRiderActor) {
+    const riderAllowedTargets = ['OUT_FOR_DELIVERY', 'DELIVERED', 'FAILED_DELIVERY'];
+    if (!riderAllowedTargets.includes(input.status)) {
+      throw new AppError(
+        `Delivery rider cannot move order to status '${input.status}'`,
+        403,
+        'FORBIDDEN'
+      );
+    }
+  }
 
   if (isSupabaseConfigured() && client) {
-    try {
+    const { data: existingOrder, error: findErr } = await client
+      .from('ecommerce_orders')
+      .select('id, order_no, order_status, assigned_rider_id')
+      .eq('id', orderId)
+      .single();
+
+    if (!findErr && existingOrder) {
+      if (isRiderActor && existingOrder.assigned_rider_id !== actor?.id) {
+        throw new AppError('You are not assigned to this order', 403, 'FORBIDDEN');
+      }
+
+      assertValidOrderTransition(
+        existingOrder.order_status,
+        input.status,
+        existingOrder.order_no
+      );
+
+      // Try Phase 85 transactional RPC first
+      try {
+        const { data: rpcData, error: rpcErr } = await client.rpc(
+          'fn_transition_ecommerce_order_status',
+          {
+            p_order_id: orderId,
+            p_next_status: input.status,
+            p_actor_id: actor?.id || null,
+            p_actor_name: staffName,
+            p_notes: input.notes || null,
+            p_reason: input.rejection_reason || input.failed_reason || null,
+          }
+        );
+
+        if (!rpcErr && rpcData) {
+          const { data: refreshed } = await client
+            .from('ecommerce_orders')
+            .select('*, items:ecommerce_order_items(*)')
+            .eq('id', orderId)
+            .single();
+          if (refreshed) return sanitizeOrderRecord(refreshed);
+        }
+      } catch {
+        // Fallback to direct validated update when RPC is not yet deployed
+      }
+
+      const nowIso = new Date().toISOString();
       const updatePayload: Record<string, any> = {
         order_status: input.status,
-        updated_at: new Date().toISOString(),
+        updated_at: nowIso,
       };
-      if (input.status === 'CONFIRMED') updatePayload.confirmed_at = new Date().toISOString();
+      if (input.status === 'CONFIRMED') updatePayload.confirmed_at = nowIso;
+      if (input.status === 'OUT_FOR_DELIVERY') updatePayload.dispatched_at = nowIso;
       if (input.status === 'DELIVERED') {
-        updatePayload.delivered_at = new Date().toISOString();
+        updatePayload.delivered_at = nowIso;
         updatePayload.payment_status = 'PAID';
       }
-      if (input.status === 'REJECTED') updatePayload.rejection_reason = input.rejection_reason || 'Out of stock / store busy';
+      if (input.status === 'REJECTED') {
+        updatePayload.rejection_reason = input.rejection_reason || 'Out of stock / store busy';
+      }
       if (input.notes) updatePayload.delivery_notes = input.notes;
 
       const { data, error } = await client
@@ -1111,25 +1269,262 @@ export const updateOrderStatus = async (
         .single();
 
       if (!error && data) {
-        // Record status history audit
         try {
-          await client.from('ecommerce_order_status_history').insert([{
-            order_id: orderId,
-            to_status: input.status,
-            notes: input.notes || null,
-            changed_by: staffName,
-          }]);
+          await client.from('ecommerce_order_status_history').insert([
+            {
+              order_id: orderId,
+              from_status: existingOrder.order_status,
+              to_status: input.status,
+              notes: input.notes || input.rejection_reason || input.failed_reason || null,
+              changed_by: staffName,
+            },
+          ]);
         } catch {}
 
-        return data;
+        return sanitizeOrderRecord(data);
       }
-    } catch {
-      // Fall through to mock storage fallback
     }
   }
 
   const o = mockEcommerceOrders.find((ord) => ord.id === orderId);
   if (!o) throw new AppError('Order not found', 404, 'NOT_FOUND');
+
+  if (isRiderActor && o.assigned_rider_id !== actor?.id) {
+    throw new AppError('You are not assigned to this order', 403, 'FORBIDDEN');
+  }
+
+  assertValidOrderTransition(o.order_status, input.status, o.order_no);
+
+  const nowIso = new Date().toISOString();
   o.order_status = input.status;
-  return o;
+  o.updated_at = nowIso;
+  if (input.status === 'CONFIRMED' && !o.confirmed_at) o.confirmed_at = nowIso;
+  if (input.status === 'PICKING' && !o.picking_started_at) o.picking_started_at = nowIso;
+  if (input.status === 'PACKING' && !o.packed_at) o.packed_at = nowIso;
+  if (input.status === 'READY_FOR_PICKUP' && !o.ready_for_pickup_at) o.ready_for_pickup_at = nowIso;
+  if (input.status === 'OUT_FOR_DELIVERY' && !o.dispatched_at) o.dispatched_at = nowIso;
+  if (input.status === 'DELIVERED') {
+    o.delivered_at = nowIso;
+    o.payment_status = 'PAID';
+  }
+  if (input.status === 'REJECTED') {
+    o.rejection_reason = input.rejection_reason || 'Out of stock / store busy';
+  }
+  if (input.status === 'FAILED_DELIVERY') {
+    o.failed_reason = input.failed_reason || 'Customer unreachable';
+  }
+  if (input.notes) o.delivery_notes = input.notes;
+
+  return sanitizeOrderRecord(o);
+};
+
+export const getOrderPickingList = async (orderId: string) => {
+  if (isSupabaseConfigured() && supabaseClient) {
+    try {
+      const client = supabaseAdmin || supabaseClient;
+      const { data: order, error: ordErr } = await client
+        .from('ecommerce_orders')
+        .select('id, order_no, order_status, items:ecommerce_order_items(*)')
+        .eq('id', orderId)
+        .single();
+
+      if (!ordErr && order) {
+        const { data: allocs } = await client
+          .from('ecommerce_order_item_allocations')
+          .select('order_item_id, batch_id, batch_no, expiry_date, quantity, product_id')
+          .eq('order_id', orderId);
+
+        const productIds = (order.items || [])
+          .map((it: any) => it.product_id)
+          .filter(Boolean);
+
+        let shelfMap = new Map<string, { shelf_location?: string | null; bin_code?: string | null; barcode?: string | null }>();
+        if (productIds.length > 0) {
+          const { data: prods } = await client
+            .from('products')
+            .select('id, barcode, shelf_location, bin_code')
+            .in('id', productIds);
+          (prods || []).forEach((p: any) => shelfMap.set(p.id, p));
+        }
+
+        const itemsWithBatches = (order.items || []).map((item: any) => {
+          const meta = shelfMap.get(item.product_id) || {};
+          const itemAllocs = (allocs || []).filter((a: any) => a.order_item_id === item.id);
+          return {
+            ...item,
+            barcode: meta.barcode || item.barcode || null,
+            shelf_location: meta.shelf_location || null,
+            bin_code: meta.bin_code || null,
+            fefo_batches: itemAllocs,
+          };
+        });
+
+        return {
+          order_id: order.id,
+          order_no: order.order_no,
+          order_status: order.order_status,
+          items: itemsWithBatches,
+        };
+      }
+    } catch {
+      // Fallback below
+    }
+  }
+
+  const mockOrder = mockEcommerceOrders.find((o) => o.id === orderId);
+  if (!mockOrder) throw new AppError('Order not found', 404, 'NOT_FOUND');
+  return {
+    order_id: mockOrder.id,
+    order_no: mockOrder.order_no,
+    order_status: mockOrder.order_status,
+    items: mockOrder.items || [],
+  };
+};
+
+export const saveOrderPackingProgress = async (
+  orderId: string,
+  input: UpdatePackingProgressInput,
+  actorId: string,
+  actorName: string
+) => {
+  const targetStatus = input.target_status || (input.all_verified ? 'READY_FOR_PICKUP' : 'PACKING');
+  const scannedCount = Object.values(input.scanned_map).reduce((sum, n) => sum + Number(n || 0), 0);
+  const badgeNote = `[YogiMart_SCAN: ${scannedCount} items verified] ${input.all_verified ? 'ALL_VERIFIED' : 'SCANNING'}`;
+  const combinedNotes = input.notes ? `${badgeNote} | ${input.notes}` : badgeNote;
+
+  const client = supabaseAdmin || supabaseClient;
+  if (isSupabaseConfigured() && client) {
+    try {
+      for (const [itemId, qty] of Object.entries(input.scanned_map)) {
+        await client
+          .from('ecommerce_order_items')
+          .update({ packed_quantity: qty, picked_by: actorId })
+          .eq('id', itemId)
+          .eq('order_id', orderId);
+      }
+    } catch {
+      // Ignore if packed_quantity column isn't deployed yet
+    }
+  }
+
+  try {
+    return await updateOrderStatus(
+      orderId,
+      { status: targetStatus, notes: combinedNotes },
+      actorName,
+      { id: actorId, role: 'packer' }
+    );
+  } catch (err) {
+    // Fallback to legacy PREPARING if DB hasn't been upgraded to PICKING/PACKING/READY_FOR_PICKUP
+    if (err instanceof AppError && err.code === 'INVALID_STATUS_TRANSITION') {
+      throw err;
+    }
+    return await updateOrderStatus(
+      orderId,
+      { status: 'PREPARING', notes: combinedNotes },
+      actorName,
+      { id: actorId, role: 'packer' }
+    );
+  }
+};
+
+export const listStoreRiders = async () => {
+  if (isSupabaseConfigured() && supabaseClient) {
+    try {
+      const client = supabaseAdmin || supabaseClient;
+      const { data: riders, error } = await client
+        .from('riders')
+        .select('*')
+        .eq('is_active', true)
+        .order('duty_status', { ascending: false })
+        .order('full_name', { ascending: true });
+
+      if (!error && riders) {
+        return riders;
+      }
+    } catch {
+      // Fallback when Phase 85 riders table is not yet created
+    }
+  }
+
+  return [
+    {
+      id: '00000000-0000-0000-0000-000000000021',
+      full_name: 'Sunil Rao',
+      phone: '+91 98765 43210',
+      vehicle_no: 'MH-31-DY-1008',
+      vehicle_type: 'Two-Wheeler',
+      duty_status: 'ONLINE',
+      is_active: true,
+    },
+    {
+      id: '00000000-0000-0000-0000-000000000022',
+      full_name: 'Ganesh Pawar',
+      phone: '+91 94221 88990',
+      vehicle_no: 'MH-44-AB-2020',
+      vehicle_type: 'Two-Wheeler',
+      duty_status: 'ONLINE',
+      is_active: true,
+    },
+  ];
+};
+
+export const getDeliveryZones = async () => {
+  if (isSupabaseConfigured() && supabaseClient) {
+    try {
+      const { data, error } = await supabaseClient
+        .from('delivery_zones')
+        .select('*')
+        .order('pincode', { ascending: true });
+
+      if (!error && data) return data;
+    } catch {}
+  }
+
+  return [
+    {
+      id: 'zone-ambajogai-431517',
+      pincode: '431517',
+      zone_name: 'Ambajogai Town & Mandi Bazar',
+      delivery_fee: 30,
+      min_order_amount: 0,
+      estimated_mins: inMemoryStoreStatus.delivery_time || '15-25 mins',
+      is_serviceable: true,
+    },
+  ];
+};
+
+export const upsertDeliveryZones = async (input: UpsertDeliveryZonesInput) => {
+  const client = supabaseAdmin || supabaseClient;
+  if (isSupabaseConfigured() && client) {
+    try {
+      const { data: store } = await client
+        .from('stores')
+        .select('id')
+        .eq('code', 'YOGESHWARI_MAIN')
+        .single();
+
+      if (store?.id) {
+        const rows = input.zones.map((z) => ({
+          store_id: store.id,
+          pincode: z.pincode,
+          zone_name: z.zone_name,
+          delivery_fee: z.delivery_fee,
+          min_order_amount: z.min_order_amount,
+          estimated_mins: z.estimated_mins,
+          is_serviceable: z.is_serviceable,
+          updated_at: new Date().toISOString(),
+        }));
+
+        const { data, error } = await client
+          .from('delivery_zones')
+          .upsert(rows, { onConflict: 'store_id,pincode' })
+          .select('*');
+
+        if (!error && data) return data;
+      }
+    } catch {}
+  }
+
+  return input.zones;
 };

@@ -1,6 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Bike, X, User, Phone, Truck, FileText, CheckCircle2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { StoreRider } from '../../types';
+
+const BACKEND_BASE = (import.meta.env.VITE_API_BASE_URL || 'https://yogeshwari-dairy-shop-inventory-system.onrender.com/api/v1').replace(/\/$/, '');
 
 export interface AssignRiderModalProps {
   isOpen: boolean;
@@ -12,26 +15,34 @@ export interface AssignRiderModalProps {
   currentRiderPhone?: string;
   currentRiderVehicle?: string;
   onRiderAssigned: (rider: {
+    rider_id?: string | null;
     rider_name: string;
     rider_phone: string;
     rider_vehicle?: string;
     notes?: string;
+    delivery_otp_preview?: string;
   }) => void;
 }
 
-// Preset verified store delivery fleet profiles
-const PRESET_RIDERS = [
+// Offline fallback presets if live riders table is empty or unreachable
+const FALLBACK_PRESET_RIDERS: StoreRider[] = [
   {
-    name: 'Sunil Rao',
+    id: '00000000-0000-0000-0000-000000000021',
+    full_name: 'Sunil Rao',
     phone: '9876543210',
-    vehicle: 'MH-31-DY-1008 (Express Scooter)',
-    role: 'Express Dairy Fleet Rider 1',
+    vehicle_no: 'MH-31-DY-1008 (Express Scooter)',
+    vehicle_type: 'Express Dairy Fleet Rider',
+    duty_status: 'ONLINE',
+    is_active: true,
   },
   {
-    name: 'Nilesh Sakhare (Counter 1)',
+    id: '00000000-0000-0000-0000-000000000022',
+    full_name: 'Nilesh Sakhare (Counter 1)',
     phone: '9896000000',
-    vehicle: 'MH-31-DY-2024 (Store Fleet)',
-    role: 'Shop Counter Dispatcher',
+    vehicle_no: 'MH-31-DY-2024 (Store Fleet)',
+    vehicle_type: 'Shop Counter Dispatcher',
+    duty_status: 'ONLINE',
+    is_active: true,
   },
 ];
 
@@ -46,6 +57,8 @@ export const AssignRiderModal: React.FC<AssignRiderModalProps> = ({
   currentRiderVehicle,
   onRiderAssigned,
 }) => {
+  const [fleetRiders, setFleetRiders] = useState<StoreRider[]>(FALLBACK_PRESET_RIDERS);
+  const [selectedRiderId, setSelectedRiderId] = useState<string | null>(null);
   const [riderName, setRiderName] = useState(currentRiderName || 'Sunil Rao');
   const [riderPhone, setRiderPhone] = useState(currentRiderPhone || '9876543210');
   const [riderVehicle, setRiderVehicle] = useState(currentRiderVehicle || 'MH-31-DY-1008');
@@ -53,12 +66,45 @@ export const AssignRiderModal: React.FC<AssignRiderModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    const loadLiveRiders = async () => {
+      try {
+        const { data, error: ridersErr } = await supabase
+          .from('riders')
+          .select('id, profile_id, store_id, full_name, phone, vehicle_no, vehicle_type, duty_status, is_active')
+          .eq('is_active', true)
+          .order('duty_status', { ascending: false });
+        if (active && !ridersErr && data && data.length > 0) {
+          setFleetRiders(data as StoreRider[]);
+          if (!currentRiderName) {
+            const firstOnline = (data as StoreRider[]).find((r) => r.duty_status === 'ONLINE') || (data as StoreRider[])[0];
+            if (firstOnline) {
+              setSelectedRiderId(firstOnline.profile_id || firstOnline.id);
+              setRiderName(firstOnline.full_name);
+              setRiderPhone(firstOnline.phone);
+              setRiderVehicle(firstOnline.vehicle_no || '');
+            }
+          }
+        }
+      } catch {
+        // Keep offline presets seamlessly
+      }
+    };
+    loadLiveRiders();
+    return () => {
+      active = false;
+    };
+  }, [isOpen, currentRiderName]);
+
   if (!isOpen) return null;
 
-  const handleSelectPreset = (preset: typeof PRESET_RIDERS[0]) => {
-    setRiderName(preset.name);
+  const handleSelectPreset = (preset: StoreRider) => {
+    setSelectedRiderId(preset.profile_id || preset.id);
+    setRiderName(preset.full_name);
     setRiderPhone(preset.phone);
-    setRiderVehicle(preset.vehicle);
+    setRiderVehicle(preset.vehicle_no || '');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -76,13 +122,46 @@ export const AssignRiderModal: React.FC<AssignRiderModalProps> = ({
     setError(null);
 
     try {
+      let generatedOtpPreview: string | undefined;
+
+      // 1. Prefer backend endpoint (generates hashed Delivery OTP + audit trail)
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const token = sessionData?.session?.access_token || localStorage.getItem('token');
+        if (token) {
+          const res = await fetch(`${BACKEND_BASE}/ecommerce/admin/orders/${orderId}/assign-rider`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              rider_id: selectedRiderId || undefined,
+              rider_name: riderName.trim(),
+              rider_phone: riderPhone.trim(),
+              rider_vehicle: riderVehicle.trim() || undefined,
+              notes: notes.trim() || undefined,
+            }),
+          });
+          if (res.ok) {
+            const json = await res.json();
+            generatedOtpPreview = json?.data?.delivery_otp_preview;
+          }
+        }
+      } catch {
+        // Fallback to direct Supabase update below
+      }
+
+      // 2. Also ensure direct Supabase fields stay updated cleanly
       const updates: Record<string, unknown> = {
         delivery_partner_name: riderName.trim(),
         delivery_partner_phone: riderPhone.trim(),
         delivery_partner_vehicle: riderVehicle.trim() || null,
         updated_at: new Date().toISOString(),
       };
-
+      if (selectedRiderId) {
+        updates.assigned_rider_id = selectedRiderId;
+      }
       if (notes.trim()) {
         updates.delivery_notes = notes.trim();
       }
@@ -97,10 +176,12 @@ export const AssignRiderModal: React.FC<AssignRiderModalProps> = ({
       }
 
       onRiderAssigned({
+        rider_id: selectedRiderId,
         rider_name: riderName.trim(),
         rider_phone: riderPhone.trim(),
         rider_vehicle: riderVehicle.trim() || undefined,
         notes: notes.trim() || undefined,
+        delivery_otp_preview: generatedOtpPreview,
       });
 
       onClose();
@@ -144,34 +225,52 @@ export const AssignRiderModal: React.FC<AssignRiderModalProps> = ({
             </div>
           )}
 
-          {/* Quick Select Presets */}
+          {/* Quick Select Live Fleet */}
           <div>
             <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2">
-              Quick Select Fleet Staff
+              Select Delivery Rider ({fleetRiders.length} active)
             </label>
-            <div className="grid grid-cols-1 gap-2">
-              {PRESET_RIDERS.map((preset) => (
-                <button
-                  key={preset.name}
-                  type="button"
-                  onClick={() => handleSelectPreset(preset)}
-                  className={`p-2.5 rounded-xl border text-left flex items-center justify-between transition-colors ${
-                    riderName === preset.name
-                      ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-900 dark:text-emerald-200'
-                      : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#1A2A25] text-slate-700 dark:text-slate-300 hover:border-slate-300'
-                  }`}
-                >
-                  <div className="text-xs">
-                    <span className="font-extrabold block">{preset.name}</span>
-                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                      {preset.role} • {preset.phone}
-                    </span>
-                  </div>
-                  {riderName === preset.name && (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                  )}
-                </button>
-              ))}
+            <div className="grid grid-cols-1 gap-2 max-h-44 overflow-y-auto">
+              {fleetRiders.map((preset) => {
+                const isSelected =
+                  (selectedRiderId && (preset.profile_id === selectedRiderId || preset.id === selectedRiderId)) ||
+                  riderName === preset.full_name;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => handleSelectPreset(preset)}
+                    className={`p-2.5 rounded-xl border text-left flex items-center justify-between transition-colors ${
+                      isSelected
+                        ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-900 dark:text-emerald-200'
+                        : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#1A2A25] text-slate-700 dark:text-slate-300 hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="text-xs min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="font-extrabold truncate">{preset.full_name}</span>
+                        <span
+                          className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full uppercase ${
+                            preset.duty_status === 'ONLINE'
+                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300'
+                              : preset.duty_status === 'BUSY'
+                              ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300'
+                              : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                          }`}
+                        >
+                          {preset.duty_status}
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate">
+                        {preset.vehicle_type || 'Fleet Rider'} • {preset.phone}
+                      </span>
+                    </div>
+                    {isSelected && (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    )}
+                  </button>
+                );
+              })}
             </div>
           </div>
 

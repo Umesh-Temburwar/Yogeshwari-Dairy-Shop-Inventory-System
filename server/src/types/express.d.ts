@@ -1,4 +1,15 @@
-export type UserRole = 'admin' | 'owner' | 'manager' | 'cashier' | 'delivery_boy' | 'customer';
+export type UserRole =
+  | 'super_admin'
+  | 'store_admin'
+  | 'store_manager'
+  | 'inventory_staff'
+  | 'packer'
+  | 'admin'
+  | 'owner'
+  | 'manager'
+  | 'cashier'
+  | 'delivery_boy'
+  | 'customer';
 
 export interface AuthUser {
   id: string;
@@ -6,6 +17,7 @@ export interface AuthUser {
   role: UserRole;
   fullName?: string;
   phone?: string;
+  storeId?: string;
 }
 
 declare global {

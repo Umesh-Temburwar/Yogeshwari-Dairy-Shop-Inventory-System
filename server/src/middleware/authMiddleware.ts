@@ -1,7 +1,35 @@
 import { Request, Response, NextFunction } from 'express';
 import { supabaseClient, isSupabaseConfigured } from '../config/supabase.js';
+import { ENV } from '../config/env.js';
 import { AppError } from '../utils/AppError.js';
 import { UserRole } from '../types/express.js';
+
+const ALL_VALID_ROLES: readonly UserRole[] = [
+  'super_admin',
+  'store_admin',
+  'store_manager',
+  'inventory_staff',
+  'packer',
+  'admin',
+  'owner',
+  'manager',
+  'cashier',
+  'delivery_boy',
+  'customer',
+];
+
+export const isDevAuthAllowed = (): boolean => {
+  return ENV.NODE_ENV === 'test' || (ENV.NODE_ENV === 'development' && ENV.ALLOW_DEV_AUTH);
+};
+
+export const normalizeUserRole = (rawRole?: string | null): UserRole => {
+  if (!rawRole) return 'customer';
+  const cleaned = rawRole.trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (ALL_VALID_ROLES.includes(cleaned as UserRole)) {
+    return cleaned as UserRole;
+  }
+  return 'customer';
+};
 
 export const authMiddleware = async (
   req: Request,
@@ -15,19 +43,33 @@ export const authMiddleware = async (
     }
 
     const token = authHeader.split(' ')[1];
+    if (!token) {
+      throw new AppError('Authentication required. Empty Bearer token.', 401, 'UNAUTHORIZED');
+    }
 
-    // Development / offline mock token support
+    // Strictly restrict dev-token-* mock authentication to test mode (or explicit local dev opt-in)
     if (token.startsWith('dev-token-')) {
-      const rolePart = token.replace('dev-token-', '') as UserRole;
-      const validRoles: UserRole[] = ['admin', 'owner', 'manager', 'cashier', 'delivery_boy', 'customer'];
-      const role: UserRole = validRoles.includes(rolePart) ? rolePart : 'customer';
+      if (!isDevAuthAllowed()) {
+        throw new AppError('Invalid or expired authentication token', 401, 'INVALID_TOKEN');
+      }
 
-      // Valid UUID format for Postgres UUID columns
-      const id = token.includes('bob')
-        ? '00000000-0000-0000-0000-000000000002'
-        : role === 'customer'
-        ? '00000000-0000-0000-0000-000000000001'
-        : '00000000-0000-0000-0000-000000000009';
+      const rawSuffix = token.replace('dev-token-', '');
+      const matchedRole = ALL_VALID_ROLES.find((r) => rawSuffix === r || rawSuffix.startsWith(`${r}-`));
+      const role: UserRole = matchedRole || 'customer';
+
+      // Deterministic UUIDs for automated tests
+      let id = '00000000-0000-0000-0000-000000000009';
+      if (token.includes('bob')) {
+        id = '00000000-0000-0000-0000-000000000002';
+      } else if (role === 'customer') {
+        id = '00000000-0000-0000-0000-000000000001';
+      } else if (role === 'delivery_boy') {
+        id = token.includes('-2')
+          ? '00000000-0000-0000-0000-000000000022'
+          : '00000000-0000-0000-0000-000000000021';
+      } else if (role === 'super_admin') {
+        id = '00000000-0000-0000-0000-000000000099';
+      }
 
       req.user = {
         id,
@@ -39,14 +81,7 @@ export const authMiddleware = async (
     }
 
     if (!isSupabaseConfigured() || !supabaseClient) {
-      // Supabase is not configured yet, fallback to demo admin for seamless DX
-      req.user = {
-        id: '00000000-0000-0000-0000-000000000001',
-        email: 'admin@dairy.local',
-        role: 'admin',
-        fullName: 'Demo Shop Admin',
-      };
-      return next();
+      throw new AppError('Authentication service is not configured', 503, 'AUTH_SERVICE_UNAVAILABLE');
     }
 
     // Verify token with Supabase
@@ -58,24 +93,29 @@ export const authMiddleware = async (
     // Fetch user profile from Supabase profiles table
     const { data: profile, error: profileError } = await supabaseClient
       .from('profiles')
-      .select('id, full_name, role')
+      .select('id, full_name, role, is_active')
       .eq('id', userData.user.id)
       .single();
 
     if (profileError || !profile) {
-      // Default fallback respecting user metadata role (ensures customer never becomes cashier)
-      const metadataRole = userData.user.user_metadata?.role as UserRole | undefined;
-      const role: UserRole = metadataRole || 'customer';
+      // Never honor arbitrary privileged user_metadata roles if no profile exists;
+      // only 'customer' or explicit rider metadata can fallback safely without profile elevation
+      const rawMetaRole = userData.user.user_metadata?.role as string | undefined;
+      const safeRole: UserRole = rawMetaRole === 'delivery_boy' ? 'delivery_boy' : 'customer';
       req.user = {
         id: userData.user.id,
         email: userData.user.email || '',
-        role,
+        role: safeRole,
         fullName: userData.user.user_metadata?.full_name || 'Customer',
       };
       return next();
     }
 
-    const normalizedRole = (profile.role ? profile.role.toLowerCase() : 'customer') as UserRole;
+    if (profile.is_active === false) {
+      throw new AppError('Account is suspended or inactive', 403, 'ACCOUNT_SUSPENDED');
+    }
+
+    const normalizedRole = normalizeUserRole(profile.role);
 
     req.user = {
       id: profile.id,

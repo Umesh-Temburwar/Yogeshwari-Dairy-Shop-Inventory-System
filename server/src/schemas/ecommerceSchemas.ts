@@ -74,16 +74,56 @@ export const cancelOrderSchema = z.object({
   reason: z.string().min(3, 'Cancellation reason is required').max(300),
 });
 
-// Admin Order Status Update Schema
+// Admin Order Status Update Schema (supports full Quick-Commerce lifecycle + legacy aliases)
 export const updateOrderStatusSchema = z.object({
-  status: z.enum(['CONFIRMED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED', 'REJECTED']),
+  status: z.enum([
+    'CONFIRMED',
+    'PICKING',
+    'PACKING',
+    'PREPARING',
+    'READY_FOR_PICKUP',
+    'RIDER_ASSIGNED',
+    'OUT_FOR_DELIVERY',
+    'DELIVERED',
+    'FAILED_DELIVERY',
+    'CANCELLED',
+    'REJECTED',
+  ]),
   notes: z.string().max(500).optional(),
   rejection_reason: z.string().max(500).optional(),
+  failed_reason: z.string().max(500).optional(),
   delivery_partner_name: z.string().max(100).optional(),
   delivery_partner_phone: z.string().max(25).optional(),
   delivery_partner_vehicle: z.string().max(50).optional(),
   assigned_rider_id: z.string().uuid().optional().nullable(),
 });
+
+// Dark-Store Item Picking & Packing Verification Schema
+export const updatePackingProgressSchema = z.object({
+  scanned_map: z.record(z.string(), z.number().min(0)),
+  all_verified: z.boolean().default(false),
+  notes: z.string().max(300).optional(),
+  target_status: z.enum(['PICKING', 'PACKING', 'READY_FOR_PICKUP', 'PREPARING']).optional(),
+});
+
+// Store Delivery Service Zones Upsert Schema
+export const upsertDeliveryZonesSchema = z.object({
+  zones: z
+    .array(
+      z.object({
+        pincode: z.string().regex(/^\d{6}$/, 'Valid 6-digit pincode required'),
+        zone_name: z.string().min(2).max(150),
+        delivery_fee: z.number().min(0).max(500),
+        min_order_amount: z.number().min(0).max(10000).default(0),
+        estimated_mins: z.string().min(2).max(50).default('15-25 mins'),
+        is_serviceable: z.boolean().default(true),
+      })
+    )
+    .min(1),
+});
+
+export type UpdatePackingProgressInput = z.infer<typeof updatePackingProgressSchema>;
+export type UpsertDeliveryZonesInput = z.infer<typeof upsertDeliveryZonesSchema>;
 
 // Admin Rider Assignment Schema
 export const assignRiderSchema = z.object({

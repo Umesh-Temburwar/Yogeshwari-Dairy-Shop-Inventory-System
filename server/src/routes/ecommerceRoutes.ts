@@ -15,6 +15,8 @@ import {
   updateOrderStatusSchema,
   assignRiderSchema,
   updateStoreStatusSchema,
+  updatePackingProgressSchema,
+  upsertDeliveryZonesSchema,
 } from '../schemas/ecommerceSchemas.js';
 
 const router = Router();
@@ -135,14 +137,29 @@ router.post(
 router.get(
   '/admin/orders',
   authMiddleware,
-  requireRole('admin', 'owner', 'manager', 'cashier', 'delivery_boy'),
+  requireRole('admin', 'owner', 'manager', 'cashier', 'packer', 'delivery_boy'),
   ecommerceController.listAdminOrders
+);
+
+router.get(
+  '/admin/orders/:id/picking-list',
+  authMiddleware,
+  requireRole('admin', 'owner', 'manager', 'cashier', 'packer'),
+  ecommerceController.getOrderPickingList
+);
+
+router.patch(
+  '/admin/orders/:id/packing-progress',
+  authMiddleware,
+  requireRole('admin', 'owner', 'manager', 'cashier', 'packer'),
+  validateBody(updatePackingProgressSchema),
+  ecommerceController.updatePackingProgress
 );
 
 router.patch(
   '/admin/orders/:id/status',
   authMiddleware,
-  requireRole('admin', 'owner', 'manager', 'cashier', 'delivery_boy'),
+  requireRole('admin', 'owner', 'manager', 'cashier', 'packer', 'delivery_boy'),
   validateBody(updateOrderStatusSchema),
   ecommerceController.updateOrderStatus
 );
@@ -153,6 +170,23 @@ router.post(
   requireRole('admin', 'owner', 'manager', 'cashier'),
   validateBody(assignRiderSchema),
   ecommerceController.assignOrderRider
+);
+
+router.get(
+  '/admin/riders',
+  authMiddleware,
+  requireRole('admin', 'owner', 'manager', 'cashier'),
+  ecommerceController.listStoreRiders
+);
+
+router.get('/delivery-zones', ecommerceController.getDeliveryZones);
+
+router.put(
+  '/admin/delivery-zones',
+  authMiddleware,
+  requireRole('admin', 'owner', 'manager'),
+  validateBody(upsertDeliveryZonesSchema),
+  ecommerceController.upsertDeliveryZones
 );
 
 router.patch(

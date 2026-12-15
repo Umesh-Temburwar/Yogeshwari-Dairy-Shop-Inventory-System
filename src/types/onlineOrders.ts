@@ -1,9 +1,14 @@
 export type OnlineOrderStatus =
   | 'PLACED'
   | 'CONFIRMED'
+  | 'PICKING'
+  | 'PACKING'
   | 'PREPARING'
+  | 'READY_FOR_PICKUP'
+  | 'RIDER_ASSIGNED'
   | 'OUT_FOR_DELIVERY'
   | 'DELIVERED'
+  | 'FAILED_DELIVERY'
   | 'CANCELLED'
   | 'REJECTED';
 
@@ -17,6 +22,10 @@ export interface OnlineOrderItem {
   unit_price: number;
   mrp: number;
   quantity: number;
+  packed_quantity?: number;
+  shelf_location?: string | null;
+  bin_code?: string | null;
+  fefo_batches?: Array<{ batch_no: string; expiry_date: string; quantity: number }>;
   total_price: number;
   image_url: string | null;
   created_at: string;

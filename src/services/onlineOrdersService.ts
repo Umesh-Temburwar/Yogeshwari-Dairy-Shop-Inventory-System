@@ -327,15 +327,47 @@ export const updateOrderPackingProgress = async (
   const packingBadge = `[YogiMart_SCAN: ${scannedCount} items verified] ${allVerified ? 'ALL_VERIFIED' : 'SCANNING'}`;
   const fullNotes = notes ? `${packingBadge} | ${notes}` : packingBadge;
 
-  // 1. Try Supabase direct
+  // 1. Try Express Backend endpoint (validates lifecycle + saves structured packed_quantity + audit logs)
   try {
+    const token = localStorage.getItem('supabase_auth_token') || localStorage.getItem('token');
+    if (token) {
+      const res = await fetch(`${BACKEND_BASE}/ecommerce/admin/orders/${orderId}/packing-progress`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          scanned_map: scannedMap,
+          all_verified: allVerified,
+          notes,
+          target_status: allVerified ? 'READY_FOR_PICKUP' : 'PACKING',
+        }),
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json.data) {
+          return {
+            ...(json.data as OnlineOrder),
+            packing_scanned_map: scannedMap,
+            packing_status: allVerified ? 'COMPLETED' : 'SCANNING',
+            scanned_items_count: scannedCount,
+          };
+        }
+      }
+    }
+  } catch {
+    // Fall through to direct Supabase update
+  }
+
+  // 2. Try Supabase direct (resilient across both Phase 78 & Phase 85 schemas)
+  try {
+    const targetStatus = allVerified ? 'READY_FOR_PICKUP' : 'PACKING';
     const updatePayload: Record<string, any> = {
       delivery_notes: fullNotes,
+      order_status: targetStatus,
       updated_at: new Date().toISOString(),
     };
-    if (allVerified) {
-      updatePayload.order_status = 'PREPARING';
-    }
 
     const { data, error } = await supabase
       .from('ecommerce_orders')
@@ -352,11 +384,34 @@ export const updateOrderPackingProgress = async (
         scanned_items_count: scannedCount,
       };
     }
+
+    // Legacy constraint fallback ('PREPARING') if Phase 85 migration hasn't run yet
+    if (error && allVerified) {
+      const { data: legacyData, error: legacyErr } = await supabase
+        .from('ecommerce_orders')
+        .update({
+          delivery_notes: fullNotes,
+          order_status: 'PREPARING',
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', orderId)
+        .select('*, items:ecommerce_order_items(*)')
+        .single();
+
+      if (!legacyErr && legacyData) {
+        return {
+          ...(legacyData as OnlineOrder),
+          packing_scanned_map: scannedMap,
+          packing_status: 'COMPLETED',
+          scanned_items_count: scannedCount,
+        };
+      }
+    }
   } catch {
     // Fallback
   }
 
-  // 2. Mock fallback update
+  // 3. Mock fallback update
   const order = mockAdminOrders.find((o) => o.id === orderId);
   if (!order) throw new Error('Order not found');
 
@@ -364,12 +419,52 @@ export const updateOrderPackingProgress = async (
   order.packing_scanned_map = scannedMap;
   order.scanned_items_count = scannedCount;
   order.packing_status = allVerified ? 'COMPLETED' : 'SCANNING';
-  if (allVerified && order.order_status === 'PLACED') {
-    order.order_status = 'PREPARING';
+  if (allVerified) {
+    order.order_status = 'READY_FOR_PICKUP';
   }
   order.updated_at = new Date().toISOString();
 
   return { ...order };
+};
+
+export const fetchOrderAllocationsAndShelves = async (
+  orderId: string,
+  productIds: string[]
+): Promise<{
+  allocationsByItem: Record<string, Array<{ batch_no: string; expiry_date: string; quantity: number }>>;
+  shelfByProduct: Record<string, { shelf_location?: string | null; bin_code?: string | null }>;
+}> => {
+  const allocationsByItem: Record<string, Array<{ batch_no: string; expiry_date: string; quantity: number }>> = {};
+  const shelfByProduct: Record<string, { shelf_location?: string | null; bin_code?: string | null }> = {};
+
+  try {
+    const [{ data: allocs }, { data: prods }] = await Promise.all([
+      supabase
+        .from('ecommerce_order_item_allocations')
+        .select('order_item_id, batch_no, expiry_date, quantity')
+        .eq('order_id', orderId),
+      productIds.length > 0
+        ? supabase.from('products').select('id, shelf_location, bin_code').in('id', productIds)
+        : Promise.resolve({ data: [] as any[] }),
+    ]);
+
+    (allocs || []).forEach((a: any) => {
+      if (!allocationsByItem[a.order_item_id]) allocationsByItem[a.order_item_id] = [];
+      allocationsByItem[a.order_item_id].push({
+        batch_no: a.batch_no,
+        expiry_date: a.expiry_date,
+        quantity: Number(a.quantity || 0),
+      });
+    });
+
+    (prods || []).forEach((p: any) => {
+      shelfByProduct[p.id] = { shelf_location: p.shelf_location, bin_code: p.bin_code };
+    });
+  } catch {
+    // Graceful pre-migration fallback
+  }
+
+  return { allocationsByItem, shelfByProduct };
 };
 
 /**

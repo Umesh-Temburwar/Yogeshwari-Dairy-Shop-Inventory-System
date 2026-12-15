@@ -1,16 +1,18 @@
 import { Request, Response, NextFunction } from 'express';
 import { supabaseClient, isSupabaseConfigured } from '../config/supabase.js';
-import { sendSuccess, sendError } from '../utils/apiResponse.js';
+import { ENV } from '../config/env.js';
+import { sendSuccess } from '../utils/apiResponse.js';
 import { LoginInput, RegisterInput, ForgotPasswordInput } from '../schemas/authSchemas.js';
 import { AppError } from '../utils/AppError.js';
 import { UserRole } from '../types/express.js';
+import { isDevAuthAllowed, normalizeUserRole } from '../middleware/authMiddleware.js';
 
 export const login = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { email, password } = req.body as LoginInput;
 
-    // Check dev quick logins
-    if (email.endsWith('@dairy.local') || !isSupabaseConfigured()) {
+    // Strictly restrict dev quick logins to test / explicit local dev environments
+    if (isDevAuthAllowed() && email.endsWith('@dairy.local')) {
       let role: UserRole = 'admin';
       let fullName = 'Shop Admin';
       if (email.startsWith('cashier')) {
@@ -25,6 +27,9 @@ export const login = async (req: Request, res: Response, next: NextFunction): Pr
       } else if (email.startsWith('delivery')) {
         role = 'delivery_boy';
         fullName = 'Delivery Partner';
+      } else if (email.startsWith('superadmin')) {
+        role = 'super_admin';
+        fullName = 'Super Admin';
       }
 
       sendSuccess(res, {
@@ -55,16 +60,20 @@ export const login = async (req: Request, res: Response, next: NextFunction): Pr
     // Fetch user profile
     const { data: profile } = await supabaseClient
       .from('profiles')
-      .select('id, full_name, role')
+      .select('id, full_name, role, is_active')
       .eq('id', data.user.id)
       .single();
+
+    if (profile && profile.is_active === false) {
+      throw new AppError('Account is suspended or inactive', 403, 'ACCOUNT_SUSPENDED');
+    }
 
     sendSuccess(res, {
       user: {
         id: data.user.id,
         email: data.user.email,
         fullName: profile?.full_name || data.user.user_metadata?.full_name || 'Staff User',
-        role: profile?.role || 'cashier',
+        role: normalizeUserRole(profile?.role || 'cashier'),
       },
       token: data.session.access_token,
     }, 'Login successful');
@@ -77,17 +86,29 @@ export const register = async (req: Request, res: Response, next: NextFunction):
   try {
     const { email, password, fullName, role } = req.body as RegisterInput;
 
-    if (!isSupabaseConfigured() || !supabaseClient) {
+    // Only authenticated store owners/admins/super_admin (or test mode) may assign staff roles
+    const safeRole: UserRole =
+      req.user && ['super_admin', 'owner', 'admin', 'store_admin'].includes(req.user.role)
+        ? role
+        : isDevAuthAllowed()
+        ? role
+        : 'cashier';
+
+    if (isDevAuthAllowed() && (!isSupabaseConfigured() || !supabaseClient)) {
       sendSuccess(res, {
         user: {
-          id: `dev-${role}-id`,
+          id: `dev-${safeRole}-id`,
           email,
           fullName,
-          role,
+          role: safeRole,
         },
-        token: `dev-token-${role}`,
+        token: `dev-token-${safeRole}`,
       }, 'User registered (Dev Mode)', 201);
       return;
+    }
+
+    if (!isSupabaseConfigured() || !supabaseClient) {
+      throw new AppError('Authentication service is not configured', 503, 'AUTH_SERVICE_UNAVAILABLE');
     }
 
     const { data, error } = await supabaseClient.auth.signUp({
@@ -96,7 +117,7 @@ export const register = async (req: Request, res: Response, next: NextFunction):
       options: {
         data: {
           full_name: fullName,
-          role,
+          role: safeRole,
         },
       },
     });
@@ -110,10 +131,10 @@ export const register = async (req: Request, res: Response, next: NextFunction):
         id: data.user.id,
         email: data.user.email,
         fullName,
-        role,
+        role: safeRole,
       },
       token: data.session?.access_token || null,
-    }, 'User registered successfully', 201);
+    }, `User registered successfully (${ENV.NODE_ENV})`, 201);
   } catch (error) {
     next(error);
   }

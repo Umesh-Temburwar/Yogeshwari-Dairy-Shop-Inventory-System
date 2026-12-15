@@ -14,6 +14,8 @@ import {
   UpdateOrderStatusInput,
   AssignRiderInput,
   UpdateStoreStatusInput,
+  UpdatePackingProgressInput,
+  UpsertDeliveryZonesInput,
 } from '../schemas/ecommerceSchemas.js';
 
 // Public Catalog Controllers
@@ -193,7 +195,10 @@ export const cancelOrder = async (req: Request, res: Response, next: NextFunctio
 export const listAdminOrders = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { status } = req.query as { status?: string };
-    const orders = await ecommerceService.getAdminOrders(status);
+    const orders = await ecommerceService.getAdminOrders(
+      status,
+      req.user ? { id: req.user.id, role: req.user.role } : undefined
+    );
     sendSuccess(res, orders, 'Admin orders fetched successfully');
   } catch (error) {
     next(error);
@@ -205,8 +210,67 @@ export const updateOrderStatus = async (req: Request, res: Response, next: NextF
     const { id } = req.params;
     const input = req.body as UpdateOrderStatusInput;
     const staffName = req.user?.fullName || req.user?.email || 'Staff Member';
-    const updated = await ecommerceService.updateOrderStatus(id, input, staffName);
+    const updated = await ecommerceService.updateOrderStatus(
+      id,
+      input,
+      staffName,
+      req.user ? { id: req.user.id, role: req.user.role } : undefined
+    );
     sendSuccess(res, updated, 'Order status updated successfully');
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getOrderPickingList = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const pickingList = await ecommerceService.getOrderPickingList(req.params.id);
+    sendSuccess(res, pickingList, 'Order FEFO picking list fetched successfully');
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const updatePackingProgress = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    if (!req.user) throw new AppError('Authentication required', 401, 'UNAUTHORIZED');
+    const input = req.body as UpdatePackingProgressInput;
+    const actorName = req.user.fullName || req.user.email || 'Packer';
+    const updated = await ecommerceService.saveOrderPackingProgress(
+      req.params.id,
+      input,
+      req.user.id,
+      actorName
+    );
+    sendSuccess(res, updated, 'Packing verification progress updated successfully');
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const listStoreRiders = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const riders = await ecommerceService.listStoreRiders();
+    sendSuccess(res, riders, 'Store delivery riders fetched successfully');
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getDeliveryZones = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const zones = await ecommerceService.getDeliveryZones();
+    sendSuccess(res, zones, 'Delivery service zones fetched successfully');
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const upsertDeliveryZones = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const input = req.body as UpsertDeliveryZonesInput;
+    const zones = await ecommerceService.upsertDeliveryZones(input);
+    sendSuccess(res, zones, 'Delivery service zones updated successfully');
   } catch (error) {
     next(error);
   }

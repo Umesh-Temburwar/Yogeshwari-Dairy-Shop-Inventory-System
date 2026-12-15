@@ -1049,10 +1049,8 @@ export const BillingCounter: React.FC = () => {
 
   return (
     <div className="relative max-w-7xl mx-auto pb-24 sm:pb-8">
-      {/* Mobile Sticky Top Header (Tabs + Active Counter + Search + Barcode Scanner + In Stock / Categories) */}
-      <div className="lg:hidden sticky top-0 z-20 -mx-2.5 sm:-mx-6 px-2.5 sm:px-6 pt-1 pb-2 bg-[#f8fafc]/95 dark:bg-[#0B1210]/95 backdrop-blur-md border-b border-slate-200/80 dark:border-[#1E2E28] space-y-2 shadow-xs">
       {/* Mobile Sticky Top Header (Compact h-10 Tabs + ONE Row Search & Filters + ONE Category ChipRow) */}
-      <div className="lg:hidden sticky top-0 z-20 -mx-2.5 sm:-mx-6 px-3.5 pt-1.5 pb-2 bg-[#f8fafc]/95 dark:bg-[#0B1210]/95 backdrop-blur-md border-b border-slate-200/80 dark:border-[#1E2E28] space-y-2 shadow-xs">
+      <div className="lg:hidden sticky top-0 z-20 -mx-2.5 sm:-mx-6 px-2.5 sm:px-6 pt-2 pb-2 bg-[#f8fafc] dark:bg-[#0B1210] border-b border-slate-200/80 dark:border-[#1E2E28] space-y-2 shadow-xs">
         {/* Row 1: Compact h-10 Tab Switcher */}
         <div className="flex items-center justify-center">
           <div className="grid grid-cols-2 p-1 bg-slate-200/80 dark:bg-[#1A2A25] rounded-xl w-full max-w-sm h-10 items-center">
@@ -1176,7 +1174,6 @@ export const BillingCounter: React.FC = () => {
             )}
           </div>
         )}
-      </div>
       </div>
 
       {/* Active Counter & Operator Badge Bar (Desktop Only) */}

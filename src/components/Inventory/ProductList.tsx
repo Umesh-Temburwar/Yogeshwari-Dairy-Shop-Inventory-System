@@ -1006,8 +1006,8 @@ export const ProductList: React.FC<ProductListProps> = ({
         </div>
       </div>
 
-      {/* 2. STICKY SEARCH + SCANNER + ONE-ROW STATUS CHIPS + CATEGORIES (PINNED AT TOP) */}
-      <div className="sticky top-0 z-20 -mx-2.5 sm:-mx-6 px-3.5 pt-1.5 pb-2 bg-[#f8fafc]/95 dark:bg-[#0B1210]/95 backdrop-blur-md border-b border-slate-200/80 dark:border-[#1E2E28] space-y-1.5 shadow-xs">
+      {/* 2. STICKY SEARCH + SCANNER + ONE-ROW STATUS CHIPS + CATEGORIES (PINNED FLUSH AT TOP) */}
+      <div className="sticky top-0 z-20 -mx-2.5 sm:-mx-6 px-2.5 sm:px-6 pt-2 pb-2 bg-[#f8fafc] dark:bg-[#0B1210] border-b border-slate-200/80 dark:border-[#1E2E28] space-y-1.5 shadow-xs">
         {/* Search Bar (with barcode icon inside) + Brand Filter Button */}
         <div className="flex items-center gap-2">
           <SearchBar

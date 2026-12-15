@@ -387,13 +387,14 @@ const MainContent: React.FC = () => {
           onOpenChangePasscode={() => setIsChangePasscodeOpen(true)}
         />
 
-        {/* Main Content Area - pb-32 on mobile prevents bottom nav & floating POS button overlap */}
+        {/* Main Content Area - padding lives on the inner wrapper so sticky bars pin flush at scrollport top (y = 0) with zero gap */}
         <main
           id={MAIN_SCROLL_CONTAINER_ID}
-          className="flex-1 h-full p-2.5 sm:p-6 min-w-0 overflow-y-auto scroll-smooth pb-32 sm:pb-28 lg:pb-6 overscroll-y-auto relative"
+          className="flex-1 h-full min-w-0 overflow-y-auto scroll-smooth overscroll-y-auto relative"
         >
-          <Suspense fallback={<ViewFallbackSkeleton />}>
-            <div key={activeView} className="w-full animate-view-enter">
+          <div className="w-full px-2.5 sm:px-6 pt-2.5 sm:pt-6 pb-32 sm:pb-28 lg:pb-6">
+            <Suspense fallback={<ViewFallbackSkeleton />}>
+              <div key={activeView} className="w-full animate-view-enter">
               {activeView === 'dashboard' && (
                 <DashboardView
                   onOpenAddProduct={() => {
@@ -458,6 +459,7 @@ const MainContent: React.FC = () => {
               {activeView === 'ecommerce-orders' && <EcommerceOrdersView />}
             </div>
           </Suspense>
+          </div>
         </main>
       </div>
 

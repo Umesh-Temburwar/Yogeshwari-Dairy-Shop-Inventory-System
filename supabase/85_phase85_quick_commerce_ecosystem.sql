@@ -37,6 +37,28 @@ CREATE TABLE IF NOT EXISTS public.stores (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+ALTER TABLE public.stores
+    ADD COLUMN IF NOT EXISTS code VARCHAR(50),
+    ADD COLUMN IF NOT EXISTS name VARCHAR(200),
+    ADD COLUMN IF NOT EXISTS phone VARCHAR(25),
+    ADD COLUMN IF NOT EXISTS email VARCHAR(255),
+    ADD COLUMN IF NOT EXISTS address TEXT,
+    ADD COLUMN IF NOT EXISTS city VARCHAR(100) DEFAULT 'Ambajogai',
+    ADD COLUMN IF NOT EXISTS state VARCHAR(100) DEFAULT 'Maharashtra',
+    ADD COLUMN IF NOT EXISTS pincode VARCHAR(15) DEFAULT '431517',
+    ADD COLUMN IF NOT EXISTS latitude NUMERIC(10, 7) DEFAULT 18.7304,
+    ADD COLUMN IF NOT EXISTS longitude NUMERIC(10, 7) DEFAULT 76.3879,
+    ADD COLUMN IF NOT EXISTS is_open BOOLEAN DEFAULT TRUE,
+    ADD COLUMN IF NOT EXISTS delivery_eta VARCHAR(80) DEFAULT '15-25 mins',
+    ADD COLUMN IF NOT EXISTS service_radius_km NUMERIC(6, 2) DEFAULT 8.00,
+    ADD COLUMN IF NOT EXISTS min_order_amount NUMERIC(10, 2) DEFAULT 0.00,
+    ADD COLUMN IF NOT EXISTS delivery_fee NUMERIC(10, 2) DEFAULT 30.00,
+    ADD COLUMN IF NOT EXISTS free_delivery_above NUMERIC(10, 2) DEFAULT 300.00,
+    ADD COLUMN IF NOT EXISTS is_active BOOLEAN DEFAULT TRUE;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_stores_code_unique
+    ON public.stores (code);
+
 INSERT INTO public.stores (
     code, name, phone, address, city, state, pincode,
     latitude, longitude, is_open, delivery_eta,
@@ -74,6 +96,18 @@ CREATE TABLE IF NOT EXISTS public.delivery_zones (
     UNIQUE (store_id, pincode)
 );
 
+ALTER TABLE public.delivery_zones
+    ADD COLUMN IF NOT EXISTS store_id UUID REFERENCES public.stores(id) ON DELETE CASCADE,
+    ADD COLUMN IF NOT EXISTS pincode VARCHAR(15),
+    ADD COLUMN IF NOT EXISTS zone_name VARCHAR(150),
+    ADD COLUMN IF NOT EXISTS delivery_fee NUMERIC(10, 2) DEFAULT 30.00,
+    ADD COLUMN IF NOT EXISTS min_order_amount NUMERIC(10, 2) DEFAULT 0.00,
+    ADD COLUMN IF NOT EXISTS estimated_mins VARCHAR(50) DEFAULT '15-25 mins',
+    ADD COLUMN IF NOT EXISTS is_serviceable BOOLEAN DEFAULT TRUE;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_delivery_zones_store_pincode_unique
+    ON public.delivery_zones (store_id, pincode);
+
 CREATE INDEX IF NOT EXISTS idx_delivery_zones_lookup
     ON public.delivery_zones (store_id, pincode)
     WHERE is_serviceable = TRUE;
@@ -92,6 +126,7 @@ ALTER TABLE public.products
     ADD COLUMN IF NOT EXISTS bin_code VARCHAR(40);
 
 ALTER TABLE public.profiles
+    ADD COLUMN IF NOT EXISTS auth_user_id UUID,
     ADD COLUMN IF NOT EXISTS store_id UUID REFERENCES public.stores(id) ON DELETE SET NULL;
 
 -- Expand profiles_role_check safely (preserves 'Owner' and 'Admin' while allowing quick-commerce roles)
@@ -212,6 +247,32 @@ CREATE TABLE IF NOT EXISTS public.riders (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Defensive column additions if an earlier public.riders table already existed
+ALTER TABLE public.riders
+    ADD COLUMN IF NOT EXISTS profile_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+    ADD COLUMN IF NOT EXISTS auth_user_id UUID,
+    ADD COLUMN IF NOT EXISTS store_id UUID REFERENCES public.stores(id) ON DELETE CASCADE,
+    ADD COLUMN IF NOT EXISTS full_name VARCHAR(150),
+    ADD COLUMN IF NOT EXISTS phone VARCHAR(25),
+    ADD COLUMN IF NOT EXISTS vehicle_no VARCHAR(50),
+    ADD COLUMN IF NOT EXISTS vehicle_type VARCHAR(50) DEFAULT 'Two-Wheeler',
+    ADD COLUMN IF NOT EXISTS duty_status VARCHAR(20) DEFAULT 'OFFLINE',
+    ADD COLUMN IF NOT EXISTS is_verified BOOLEAN DEFAULT TRUE,
+    ADD COLUMN IF NOT EXISTS is_active BOOLEAN DEFAULT TRUE,
+    ADD COLUMN IF NOT EXISTS current_lat NUMERIC(10, 7),
+    ADD COLUMN IF NOT EXISTS current_lng NUMERIC(10, 7),
+    ADD COLUMN IF NOT EXISTS last_location_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW(),
+    ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_riders_auth_user_unique
+    ON public.riders (auth_user_id)
+    WHERE auth_user_id IS NOT NULL;
+
+UPDATE public.riders
+SET store_id = (SELECT id FROM public.stores WHERE code = 'YOGESHWARI_MAIN' LIMIT 1)
+WHERE store_id IS NULL;
+
 -- Link ecommerce_orders.rider_id cleanly to public.riders(id) without breaking assigned_rider_id -> profiles(id)
 DO $$
 BEGIN
@@ -254,6 +315,14 @@ CREATE TABLE IF NOT EXISTS public.rider_location_logs (
     recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+ALTER TABLE public.rider_location_logs
+    ADD COLUMN IF NOT EXISTS rider_id UUID REFERENCES public.riders(id) ON DELETE CASCADE,
+    ADD COLUMN IF NOT EXISTS order_id UUID REFERENCES public.ecommerce_orders(id) ON DELETE CASCADE,
+    ADD COLUMN IF NOT EXISTS latitude NUMERIC(10, 7),
+    ADD COLUMN IF NOT EXISTS longitude NUMERIC(10, 7),
+    ADD COLUMN IF NOT EXISTS speed NUMERIC(6, 2),
+    ADD COLUMN IF NOT EXISTS recorded_at TIMESTAMPTZ DEFAULT NOW();
+
 CREATE INDEX IF NOT EXISTS idx_rider_location_order_time
     ON public.rider_location_logs (order_id, recorded_at DESC)
     WHERE order_id IS NOT NULL;
@@ -271,6 +340,18 @@ CREATE TABLE IF NOT EXISTS public.rider_cod_settlements (
     settled_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE public.rider_cod_settlements
+    ADD COLUMN IF NOT EXISTS rider_id UUID REFERENCES public.riders(id) ON DELETE RESTRICT,
+    ADD COLUMN IF NOT EXISTS store_id UUID REFERENCES public.stores(id) ON DELETE RESTRICT,
+    ADD COLUMN IF NOT EXISTS order_ids UUID[] DEFAULT '{}',
+    ADD COLUMN IF NOT EXISTS total_cash_collected NUMERIC(12, 2) DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS settled_amount NUMERIC(12, 2) DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS settled_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+    ADD COLUMN IF NOT EXISTS settlement_status VARCHAR(30) DEFAULT 'PENDING',
+    ADD COLUMN IF NOT EXISTS notes TEXT,
+    ADD COLUMN IF NOT EXISTS settled_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
 
 CREATE INDEX IF NOT EXISTS idx_cod_settlements_rider_status
     ON public.rider_cod_settlements (rider_id, settlement_status, created_at DESC);
@@ -291,6 +372,17 @@ CREATE TABLE IF NOT EXISTS public.app_notifications (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+ALTER TABLE public.app_notifications
+    ADD COLUMN IF NOT EXISTS store_id UUID REFERENCES public.stores(id) ON DELETE CASCADE,
+    ADD COLUMN IF NOT EXISTS user_id UUID,
+    ADD COLUMN IF NOT EXISTS target_role VARCHAR(40),
+    ADD COLUMN IF NOT EXISTS type VARCHAR(60),
+    ADD COLUMN IF NOT EXISTS title VARCHAR(255),
+    ADD COLUMN IF NOT EXISTS body TEXT,
+    ADD COLUMN IF NOT EXISTS metadata JSONB DEFAULT '{}'::jsonb,
+    ADD COLUMN IF NOT EXISTS is_read BOOLEAN DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
+
 CREATE INDEX IF NOT EXISTS idx_app_notifications_unread
     ON public.app_notifications (user_id, is_read, created_at DESC);
 
@@ -307,6 +399,18 @@ CREATE TABLE IF NOT EXISTS public.audit_logs (
     ip_address VARCHAR(64),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE public.audit_logs
+    ADD COLUMN IF NOT EXISTS store_id UUID REFERENCES public.stores(id) ON DELETE SET NULL,
+    ADD COLUMN IF NOT EXISTS actor_id UUID,
+    ADD COLUMN IF NOT EXISTS actor_role VARCHAR(50),
+    ADD COLUMN IF NOT EXISTS action VARCHAR(100),
+    ADD COLUMN IF NOT EXISTS entity_type VARCHAR(80),
+    ADD COLUMN IF NOT EXISTS entity_id VARCHAR(120),
+    ADD COLUMN IF NOT EXISTS old_data JSONB,
+    ADD COLUMN IF NOT EXISTS new_data JSONB,
+    ADD COLUMN IF NOT EXISTS ip_address VARCHAR(64),
+    ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
 
 CREATE INDEX IF NOT EXISTS idx_audit_logs_entity_time
     ON public.audit_logs (entity_type, entity_id, created_at DESC);

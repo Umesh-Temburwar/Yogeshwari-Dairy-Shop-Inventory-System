@@ -1,30 +1,34 @@
 # Test & Verification Report
 
 **Branch:** `feat/quick-commerce-store-partner`
-**Execution Environment:** Windows (`server/.env` configured against live Supabase; Vitest `NODE_ENV=test`)
+**Test Isolation:** `isSupabaseConfigured()` automatically isolates `NODE_ENV=test` (overridable via `USE_LIVE_SUPABASE_IN_TESTS=true`) so automated tests never touch the live production database or depend on live store open/closed hours.
 
 ## Summary of Executed Checks
 
-| Check | Command | Outcome | Notes |
+| Check | Command | Outcome | Details |
 | :--- | :--- | :--- | :--- |
-| Root Frontend TypeCheck | `npx tsc -b --noEmit` | **Passed** (`0` errors) | Verified all Store Partner TypeScript & UI updates |
-| Backend TypeCheck | `npx --prefix server tsc --noEmit` | **Passed** (`0` errors) | Verified Express auth, RBAC, lifecycle, rider, and super-admin APIs |
-| Lint | `npm run lint` (`oxlint`) | **Passed** (`0` errors) | `434` pre-existing warnings across 248 files, `0` errors |
-| Root Production Build | `npm run build` (`vite build`) | **Passed** (`3.38s`) | Built all Store Partner chunks cleanly |
-| Client Production Build | `npm run client:build` | **Passed** (`4.80s`) | `tsc -b && vite build` succeeded |
-| Server Production Build | `npm --prefix server run build` | **Passed** (`tsc`) | Emitted `server/dist/` cleanly |
-| Backend Vitest Suite | `npm --prefix server run test` | **58 passed / 2 failed** (`60` total) | See suite breakdown below |
+| Root Frontend TypeCheck | `npx tsc -b --noEmit` | **Passed** (`0` errors) | Store Partner React + TypeScript cleanly checked |
+| Backend TypeCheck | `npx --prefix server tsc --noEmit` | **Passed** (`0` errors) | Express routes, middleware, services, and schemas verified |
+| Lint | `npm run lint` (`oxlint`) | **Passed** (`0` errors) | `433` pre-existing non-security warnings across 248 files (`0` errors) |
+| Backend Vitest Suite | `npm --prefix server run test` | **62 / 62 Passed** (`5/5` files) | `0` failed, `0` skipped, `0` weakened assertions |
+| Root Production Build | `npm run build` (`vite build`) | **Passed** (`2.72s`) | Output emitted to `dist/` |
+| Server Production Build | `npm --prefix server run build` | **Passed** (`tsc`) | Output emitted to `server/dist/` |
+| Customer Client Build | `npm run client:build` | **Passed** (`3.90s`) | `tsc -b && vite build` emitted `client/dist/` |
 
-## Backend Vitest Breakdown (`vitest run`)
+## Vitest Suite Breakdown
 
-- `src/__tests__/security.test.ts`: **3/3 passed**
-- `src/__tests__/fefo.test.ts`: **8/8 passed**
-- `src/__tests__/catalogue_and_barcode.test.ts`: **12/12 passed**
-- `src/__tests__/quick_commerce.test.ts`: **11/11 passed**
-  - Order lifecycle state machine (`PLACED -> CONFIRMED -> PICKING -> PACKING -> READY_FOR_PICKUP -> RIDER_ASSIGNED -> OUT_FOR_DELIVERY -> DELIVERED`, legacy `PREPARING`, `FAILED_DELIVERY`, invalid transition blocking).
-  - Delivery OTP HMAC-SHA256 generation, timing-safe verification, invalid OTP attempt counting.
-  - Backward-compatible RBAC (`owner`/`admin` -> `store_admin`/`packer`; `super_admin` isolation returning `403` for non-super-admins).
-  - Rider isolation (unassigned rider blocked with `403`, pickup -> GPS ping -> OTP delivery + COD capture -> earnings summary).
-- `src/__tests__/ecommerce.test.ts`: **24/26 passed (2 failed against live DB store state)**
-  - **Failure 1:** `Duplicate checkout with same idempotency key returns existing order without creating duplicate` (`expected 400 to be 201`) — live Supabase `profiles` currently has `is_open: false` (`STORE_CLOSED`), identical to baseline before changes.
-  - **Failure 2:** `Customer A cannot cancel Customer B order` — downstream `Cannot read properties of undefined (reading 'id')` because order creation returned `400 STORE_CLOSED`.
+- `src/__tests__/security.test.ts` (**3/3 passed**): Salted SHA-256 master passcode verification.
+- `src/__tests__/fefo.test.ts` (**8/8 passed**): Expiry status classification & strict FEFO batch allocation excluding expired/zero batches.
+- `src/__tests__/catalogue_and_barcode.test.ts` (**12/12 passed**): Barcode, catalog search, and stock valuation checks.
+- `src/__tests__/ecommerce.test.ts` (**26/26 passed**):
+  - Public catalog sanitization (cost price, supplier, margin stripped).
+  - Customer registration `role='customer'` enforcement & `403` on staff/admin routes.
+  - Cart validation (`Rs 30` fee below `Rs 300`, `Rs 0` at/above `Rs 300`).
+  - **Duplicate checkout with same idempotency key** (`201` replay with identical `order_no` & no double order creation).
+  - **Customer A cannot cancel Customer B order** (`403 FORBIDDEN`) + repeated cancellation idempotency.
+  - Staff order lifecycle (`PLACED -> CONFIRMED -> PREPARING -> OUT_FOR_DELIVERY -> DELIVERED`), address GPS validation & ownership isolation, rider assignment & scoped listing.
+- `src/__tests__/quick_commerce.test.ts` (**13/13 passed**):
+  - Granular quick-commerce transitions (`PICKING`, `PACKING`, `READY_FOR_PICKUP`, `RIDER_ASSIGNED`, `FAILED_DELIVERY`) and rejection of invalid skips (`400 INVALID_STATUS_TRANSITION`).
+  - HMAC-SHA256 Delivery OTP generation, constant-time validation, attempt lockouts (`MAX_DELIVERY_OTP_ATTEMPTS = 5`), and OTP hash stripping from responses.
+  - Backward-compatible RBAC aliases + strict `super_admin` `403` isolation.
+  - Strict rider isolation (`403 FORBIDDEN` across riders), GPS tracking termination after `DELIVERED` (`400 ORDER_TRACKING_ENDED`), concurrent rider conflict rejection (`409 RIDER_CONFLICT`), cross-customer `getOrderById` `403` block, and stock deduction -> idempotent single stock restoration on cancel.

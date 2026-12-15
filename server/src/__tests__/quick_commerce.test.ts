@@ -230,6 +230,115 @@ describe('Quick-Commerce Store Partner, Rider & Super Admin Suite', { timeout: 2
       expect(earningsRes.status).toBe(200);
       expect(earningsRes.body.data.delivered_count).toBeGreaterThanOrEqual(1);
       expect(earningsRes.body.data.total_cod_collected).toBeGreaterThanOrEqual(340);
+
+      // GPS tracking must stop once order is DELIVERED
+      const postDeliveryGps = await request(app)
+        .post(`/api/v1/rider/orders/${orderId}/location`)
+        .set('Authorization', `Bearer ${rider1Token}`)
+        .send({ latitude: 18.732, longitude: 76.389 });
+      expect(postDeliveryGps.status).toBe(400);
+      expect(postDeliveryGps.body.error.code).toBe('ORDER_TRACKING_ENDED');
+    });
+
+    it('prevents concurrent conflicting rider assignments (409 RIDER_CONFLICT) and blocks customer cross-order access', async () => {
+      const conflictOrderId = 'qc-conflict-order-001';
+      ecommerceService.seedMockOrder({
+        id: conflictOrderId,
+        order_no: 'YD-ORD-CONFLICT-001',
+        customer_id: '00000000-0000-0000-0000-000000000001',
+        customer_name: 'Alice',
+        customer_phone: '9876543210',
+        order_status: 'READY_FOR_PICKUP',
+        payment_method: 'COD',
+        payment_status: 'PENDING',
+        total_amount: 120,
+        items: [],
+      });
+
+      const firstAssign = await request(app)
+        .post(`/api/v1/ecommerce/admin/orders/${conflictOrderId}/assign-rider`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          rider_id: '00000000-0000-0000-0000-000000000021',
+          rider_name: 'Sunil Rao',
+          rider_phone: '9876543210',
+        });
+      expect(firstAssign.status).toBe(200);
+      expect(firstAssign.body.data.order_status).toBe('RIDER_ASSIGNED');
+
+      const conflictingAssign = await request(app)
+        .post(`/api/v1/ecommerce/admin/orders/${conflictOrderId}/assign-rider`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          rider_id: '00000000-0000-0000-0000-000000000022',
+          rider_name: 'Ganesh Pawar',
+          rider_phone: '9422188990',
+        });
+      expect(conflictingAssign.status).toBe(409);
+      expect(conflictingAssign.body.error.code).toBe('RIDER_CONFLICT');
+
+      // Customer Bob cannot read Alice's order details or rider OTP
+      const bobRead = await request(app)
+        .get(`/api/v1/ecommerce/orders/${conflictOrderId}`)
+        .set('Authorization', 'Bearer dev-token-customer-bob');
+      expect(bobRead.status).toBe(403);
+    });
+
+    it('deducts stock at checkout, does not double-deduct on delivery, and restores once on cancellation', async () => {
+      const prodId = '11111111-1111-4111-8111-111111111999';
+      ecommerceService.seedMockProduct({
+        id: prodId,
+        name: 'Stock Integrity Curd 400g',
+        category: 'Curd & Chaas',
+        unit: 'Piece',
+        selling_price: 45,
+        stock_quantity: 10,
+        is_active: true,
+      });
+      await ecommerceService.updateStoreStatus(true, 'Open', '6:00 AM', '15-25 mins');
+
+      const placeRes = await request(app)
+        .post('/api/v1/ecommerce/orders')
+        .set('Authorization', 'Bearer dev-token-customer-alice')
+        .send({
+          items: [{ product_id: prodId, quantity: 3 }],
+          delivery_address: {
+            recipient_name: 'Alice',
+            phone: '9876543210',
+            address_line1: 'Main Road',
+            city: 'Ambajogai',
+            state: 'Maharashtra',
+            pincode: '431517',
+          },
+          payment_method: 'COD',
+          idempotency_key: '99999999-9999-4999-8999-999999999991',
+        });
+
+      expect(placeRes.status).toBe(201);
+      const placedOrderId = placeRes.body.data.id || placeRes.body.data.order_id;
+
+      // Stock deducted immediately from 10 -> 7
+      const midProd = await ecommerceService.getPublicProductById(prodId);
+      expect(midProd.available_stock).toBe(7);
+
+      // Cancel order -> stock restored 7 -> 10
+      const cancel1 = await request(app)
+        .post(`/api/v1/ecommerce/orders/${placedOrderId}/cancel`)
+        .set('Authorization', 'Bearer dev-token-customer-alice')
+        .send({ reason: 'Ordered wrong pack size' });
+      expect(cancel1.status).toBe(200);
+
+      const restoredProd = await ecommerceService.getPublicProductById(prodId);
+      expect(restoredProd.available_stock).toBe(10);
+
+      // Repeat cancel -> still 10 (no double restoration)
+      const cancel2 = await request(app)
+        .post(`/api/v1/ecommerce/orders/${placedOrderId}/cancel`)
+        .set('Authorization', 'Bearer dev-token-customer-alice')
+        .send({ reason: 'Duplicate cancel click' });
+      expect(cancel2.status).toBe(200);
+      const afterDuplicateCancel = await ecommerceService.getPublicProductById(prodId);
+      expect(afterDuplicateCancel.available_stock).toBe(10);
     });
   });
 });

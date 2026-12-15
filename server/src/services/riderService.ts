@@ -258,12 +258,19 @@ export const recordRiderLocation = async (
   if (isSupabaseConfigured() && client) {
     const { data: order } = await client
       .from('ecommerce_orders')
-      .select('id, assigned_rider_id, delivery_partner_phone')
+      .select('id, order_status, assigned_rider_id, delivery_partner_phone')
       .eq('id', orderId)
       .single();
 
     if (order) {
       verifyRiderAssignedToOrder(order, actorId, rider);
+      if (['DELIVERED', 'CANCELLED', 'REJECTED', 'FAILED_DELIVERY'].includes(order.order_status)) {
+        throw new AppError(
+          `GPS tracking stopped: order is in ${order.order_status} state`,
+          400,
+          'ORDER_TRACKING_ENDED'
+        );
+      }
       if (rider?.id) {
         await client
           .from('riders')
@@ -292,6 +299,13 @@ export const recordRiderLocation = async (
   const mockOrder = mockEcommerceOrders.find((o) => o.id === orderId);
   if (!mockOrder) throw new AppError('Order not found', 404, 'NOT_FOUND');
   verifyRiderAssignedToOrder(mockOrder, actorId, rider);
+  if (['DELIVERED', 'CANCELLED', 'REJECTED', 'FAILED_DELIVERY'].includes(mockOrder.order_status)) {
+    throw new AppError(
+      `GPS tracking stopped: order is in ${mockOrder.order_status} state`,
+      400,
+      'ORDER_TRACKING_ENDED'
+    );
+  }
   mockOrder.rider_last_location = { ...input, recorded_at: nowIso };
   return { order_id: orderId, ...input, recorded_at: nowIso };
 };

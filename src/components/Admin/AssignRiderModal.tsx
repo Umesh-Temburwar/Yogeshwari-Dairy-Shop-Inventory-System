@@ -128,6 +128,10 @@ export const AssignRiderModal: React.FC<AssignRiderModalProps> = ({
       try {
         const { data: sessionData } = await supabase.auth.getSession();
         const token = sessionData?.session?.access_token || localStorage.getItem('token');
+        const matchedRider = fleetRiders.find((r) => r.id === selectedRiderId || r.profile_id === selectedRiderId);
+        const profileRiderId = matchedRider?.profile_id || undefined;
+        const fleetRiderId = matchedRider?.id || undefined;
+
         if (token) {
           const res = await fetch(`${BACKEND_BASE}/ecommerce/admin/orders/${orderId}/assign-rider`, {
             method: 'POST',
@@ -136,7 +140,7 @@ export const AssignRiderModal: React.FC<AssignRiderModalProps> = ({
               Authorization: `Bearer ${token}`,
             },
             body: JSON.stringify({
-              rider_id: selectedRiderId || undefined,
+              rider_id: profileRiderId || fleetRiderId,
               rider_name: riderName.trim(),
               rider_phone: riderPhone.trim(),
               rider_vehicle: riderVehicle.trim() || undefined,
@@ -152,15 +156,19 @@ export const AssignRiderModal: React.FC<AssignRiderModalProps> = ({
         // Fallback to direct Supabase update below
       }
 
-      // 2. Also ensure direct Supabase fields stay updated cleanly
+      // 2. Also ensure direct Supabase fields stay updated cleanly (respecting profiles FK on assigned_rider_id)
+      const matchedRider = fleetRiders.find((r) => r.id === selectedRiderId || r.profile_id === selectedRiderId);
       const updates: Record<string, unknown> = {
         delivery_partner_name: riderName.trim(),
         delivery_partner_phone: riderPhone.trim(),
         delivery_partner_vehicle: riderVehicle.trim() || null,
         updated_at: new Date().toISOString(),
       };
-      if (selectedRiderId) {
-        updates.assigned_rider_id = selectedRiderId;
+      if (matchedRider?.profile_id) {
+        updates.assigned_rider_id = matchedRider.profile_id;
+      }
+      if (matchedRider?.id) {
+        updates.rider_id = matchedRider.id;
       }
       if (notes.trim()) {
         updates.delivery_notes = notes.trim();

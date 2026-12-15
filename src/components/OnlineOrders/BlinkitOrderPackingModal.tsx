@@ -20,7 +20,7 @@ import {
   playScanErrorChime,
   playScanCompleteChime,
 } from '../../utils/audioChime';
-import { updateOrderPackingProgress, updateOnlineOrderStatus, fetchOrderAllocationsAndShelves } from '../../services/onlineOrdersService';
+import { updateOrderPackingProgress, fetchOrderAllocationsAndShelves } from '../../services/onlineOrdersService';
 import { useStore } from '../../context/StoreContext';
 
 export interface YogiMartOrderPackingModalProps {

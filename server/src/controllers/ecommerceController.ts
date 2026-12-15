@@ -171,8 +171,8 @@ export const getOrderDetails = async (req: Request, res: Response, next: NextFun
   try {
     if (!req.user) throw new AppError('Authentication required', 401, 'UNAUTHORIZED');
     const { id } = req.params;
-    const isStaff = ['admin', 'owner', 'manager', 'cashier', 'delivery_boy'].includes(req.user.role);
-    const order = await ecommerceService.getOrderById(id, req.user.id, isStaff);
+    const isStaff = ['admin', 'owner', 'manager', 'cashier', 'delivery_boy', 'store_admin', 'store_manager', 'packer', 'super_admin'].includes(req.user.role);
+    const order = await ecommerceService.getOrderById(id, req.user.id, isStaff, req.user.role);
     sendSuccess(res, order, 'Order details fetched successfully');
   } catch (error) {
     next(error);

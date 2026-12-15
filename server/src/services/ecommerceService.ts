@@ -140,13 +140,28 @@ export const updateStoreStatus = async (
   return inMemoryStoreStatus;
 };
 
-// In-memory mock storage for development / fallback
+// In-memory mock storage for development / isolated tests
 export const mockCustomerAddresses: Array<CustomerAddressInput & { id: string; user_id: string; created_at: string }> = [];
 export const mockEcommerceOrders: any[] = [];
 export const mockStockReservations: any[] = [];
+export const mockCatalogProducts: any[] = [];
 
 export const seedMockOrder = (order: any) => {
-  mockEcommerceOrders.push(order);
+  const existingIdx = mockEcommerceOrders.findIndex((o) => o.id === order.id);
+  if (existingIdx >= 0) {
+    mockEcommerceOrders[existingIdx] = order;
+  } else {
+    mockEcommerceOrders.push(order);
+  }
+};
+
+export const seedMockProduct = (product: any) => {
+  const existingIdx = mockCatalogProducts.findIndex((p) => p.id === product.id);
+  if (existingIdx >= 0) {
+    mockCatalogProducts[existingIdx] = product;
+  } else {
+    mockCatalogProducts.push(product);
+  }
 };
 
 const generateUUID = () => crypto.randomUUID();
@@ -259,20 +274,21 @@ export const getPublicProducts = async (
     }
   }
 
-  // Fallback In-Memory Catalog for development
-  let items = initialProducts
-    .filter((p) => p.is_active)
+  // Fallback In-Memory Catalog for development & isolated tests
+  const sourceCatalog = mockCatalogProducts.length > 0 ? mockCatalogProducts : initialProducts;
+  let items = sourceCatalog
+    .filter((p) => p.is_active !== false)
     .map((p) => {
       const sellingPrice = Number(p.selling_price || 0);
-      const mrp = Math.round(sellingPrice * 1.15);
+      const mrp = Number(p.mrp || Math.round(sellingPrice * 1.15));
       const categoryName = typeof p.category === 'object' && p.category !== null ? p.category.name : (typeof p.category === 'string' ? p.category : 'Dairy');
       const brandName = typeof p.brand === 'object' && p.brand !== null ? p.brand.name : (typeof p.brand === 'string' ? p.brand : null);
       const unitCode = typeof p.unit === 'object' && p.unit !== null ? p.unit.short_code : (typeof p.unit === 'string' ? p.unit : 'Piece');
-      const stock = 25; // Default mock in-stock for dev
+      const stock = Math.max(0, Number(p.stock_quantity ?? p.current_stock ?? 25));
       return {
         id: p.id,
         name: p.name,
-        pack_size: null as string | null,
+        pack_size: (p.pack_size || null) as string | null,
         category: categoryName,
         category_id: p.category_id || null,
         brand: brandName,
@@ -344,15 +360,16 @@ export const getPublicProductById = async (id: string): Promise<PublicProductIte
     };
   }
 
-  const p = initialProducts.find((item) => item.id === id);
+  const sourceCatalog = mockCatalogProducts.length > 0 ? mockCatalogProducts : initialProducts;
+  const p = sourceCatalog.find((item) => item.id === id) || initialProducts.find((item) => item.id === id);
   if (!p) throw new AppError('Product not found', 404, 'NOT_FOUND');
 
   const sellingPrice = Number(p.selling_price || 0);
-  const mrp = Math.round(sellingPrice * 1.15);
+  const mrp = Number(p.mrp || Math.round(sellingPrice * 1.15));
   const categoryName = typeof p.category === 'object' && p.category !== null ? p.category.name : (typeof p.category === 'string' ? p.category : 'Dairy');
   const brandName = typeof p.brand === 'object' && p.brand !== null ? p.brand.name : (typeof p.brand === 'string' ? p.brand : null);
   const unitCode = typeof p.unit === 'object' && p.unit !== null ? p.unit.short_code : (typeof p.unit === 'string' ? p.unit : 'Piece');
-  const stock = 25;
+  const stock = Math.max(0, Number(p.stock_quantity ?? p.current_stock ?? 25));
 
   return {
     id: p.id,
@@ -735,12 +752,32 @@ export const assignOrderRider = async (
     try {
       const client = supabaseAdmin || supabaseClient;
 
-      // Read current status so we transition safely without downgrading OUT_FOR_DELIVERY
+      // Read current status & rider lock guard before assignment
       const { data: currentOrder } = await client
         .from('ecommerce_orders')
-        .select('id, order_no, order_status')
+        .select('id, order_no, order_status, assigned_rider_id, delivery_partner_phone')
         .eq('id', orderId)
         .single();
+
+      if (currentOrder && ['DELIVERED', 'CANCELLED', 'REJECTED'].includes(currentOrder.order_status)) {
+        throw new AppError(
+          `Cannot assign rider to order in terminal status ${currentOrder.order_status}`,
+          400,
+          'ORDER_TERMINAL_STATE'
+        );
+      }
+
+      if (
+        currentOrder?.order_status === 'RIDER_ASSIGNED' &&
+        currentOrder.delivery_partner_phone &&
+        currentOrder.delivery_partner_phone !== input.rider_phone
+      ) {
+        throw new AppError(
+          'Order is already assigned to another rider. Reset to READY_FOR_PICKUP before reassigning.',
+          409,
+          'RIDER_CONFLICT'
+        );
+      }
 
       const canSetRiderAssigned =
         currentOrder &&
@@ -804,8 +841,30 @@ export const assignOrderRider = async (
   const idx = mockEcommerceOrders.findIndex((o) => o.id === orderId);
   if (idx === -1) throw new AppError('Order not found', 404, 'NOT_FOUND');
 
-  const curStatus = mockEcommerceOrders[idx].order_status;
-  const nextStatus = ['CONFIRMED', 'PICKING', 'PACKING', 'PREPARING', 'READY_FOR_PICKUP'].includes(curStatus)
+  const curOrder = mockEcommerceOrders[idx];
+  const curStatus = curOrder.order_status;
+
+  if (['DELIVERED', 'CANCELLED', 'REJECTED'].includes(curStatus)) {
+    throw new AppError(
+      `Cannot assign rider to order in terminal status ${curStatus}`,
+      400,
+      'ORDER_TERMINAL_STATE'
+    );
+  }
+
+  if (
+    curStatus === 'RIDER_ASSIGNED' &&
+    curOrder.delivery_partner_phone &&
+    curOrder.delivery_partner_phone !== input.rider_phone
+  ) {
+    throw new AppError(
+      'Order is already assigned to another rider. Reset to READY_FOR_PICKUP before reassigning.',
+      409,
+      'RIDER_CONFLICT'
+    );
+  }
+
+  const nextStatus = ['CONFIRMED', 'PICKING', 'PACKING', 'PREPARING', 'READY_FOR_PICKUP', 'FAILED_DELIVERY'].includes(curStatus)
     ? 'RIDER_ASSIGNED'
     : curStatus;
 
@@ -861,7 +920,13 @@ export const validateCart = async (input: CartValidationInput) => {
       (prods || []).forEach((p) => productsMap.set(p.id, p));
     }
   } else {
-    initialProducts.forEach((p) => productsMap.set(p.id, p as any));
+    const sourceCatalog = mockCatalogProducts.length > 0 ? mockCatalogProducts : initialProducts;
+    sourceCatalog.forEach((p) =>
+      productsMap.set(p.id, {
+        ...p,
+        stock_quantity: Math.max(0, Number(p.stock_quantity ?? p.current_stock ?? 25)),
+      } as any)
+    );
   }
 
   const validatedItems: Array<{
@@ -1031,6 +1096,15 @@ export const createEcommerceOrder = async (
     if (existing) return existing;
   }
 
+  // Deduct stock atomically from mock catalog fixture once
+  for (const item of cartCheck.items) {
+    const catalogProd = mockCatalogProducts.find((p) => p.id === item.product_id);
+    if (catalogProd) {
+      const current = Number(catalogProd.stock_quantity ?? catalogProd.current_stock ?? 0);
+      catalogProd.stock_quantity = Math.max(0, Math.round((current - item.quantity) * 100) / 100);
+    }
+  }
+
   const devOrder = {
     id: orderId,
     order_no: orderNo,
@@ -1067,31 +1141,53 @@ export const getCustomerOrders = async (userId: string) => {
       .eq('customer_id', userId)
       .order('created_at', { ascending: false });
 
-    if (!error && data) return data;
+    if (!error && data) return data.map(sanitizeOrderRecord);
   }
 
-  return mockEcommerceOrders.filter((o) => o.customer_id === userId);
+  return mockEcommerceOrders
+    .filter((o) => o.customer_id === userId)
+    .map(sanitizeOrderRecord);
 };
 
-export const getOrderById = async (orderId: string, userId: string, isStaff = false) => {
+export const getOrderById = async (
+  orderId: string,
+  userId: string,
+  isStaff = false,
+  actorRole?: string
+) => {
   if (isSupabaseConfigured() && supabaseClient) {
-    let q = supabaseClient
+    const client = supabaseAdmin || supabaseClient;
+    const { data, error } = await client
       .from('ecommerce_orders')
       .select('*, items:ecommerce_order_items(*), status_history:ecommerce_order_status_history(*)')
-      .eq('id', orderId);
+      .eq('id', orderId)
+      .single();
 
-    if (!isStaff) {
-      q = q.eq('customer_id', userId);
+    if (error || !data) throw new AppError('Order not found', 404, 'NOT_FOUND');
+
+    if (actorRole === 'delivery_boy') {
+      if (data.assigned_rider_id !== userId) {
+        throw new AppError('Unauthorized to view unassigned order', 403, 'FORBIDDEN');
+      }
+    } else if (!isStaff && data.customer_id !== userId) {
+      throw new AppError('Unauthorized to view this order', 403, 'FORBIDDEN');
     }
 
-    const { data, error } = await q.single();
-    if (error || !data) throw new AppError('Order not found', 404, 'NOT_FOUND');
-    return data;
+    return sanitizeOrderRecord(data);
   }
 
-  const o = mockEcommerceOrders.find((ord) => ord.id === orderId && (isStaff || ord.customer_id === userId));
+  const o = mockEcommerceOrders.find((ord) => ord.id === orderId);
   if (!o) throw new AppError('Order not found', 404, 'NOT_FOUND');
-  return o;
+
+  if (actorRole === 'delivery_boy') {
+    if (o.assigned_rider_id !== userId) {
+      throw new AppError('Unauthorized to view unassigned order', 403, 'FORBIDDEN');
+    }
+  } else if (!isStaff && o.customer_id !== userId) {
+    throw new AppError('Unauthorized to view this order', 403, 'FORBIDDEN');
+  }
+
+  return sanitizeOrderRecord(o);
 };
 
 export const cancelCustomerOrder = async (orderId: string, userId: string, reason: string) => {
@@ -1125,9 +1221,22 @@ export const cancelCustomerOrder = async (orderId: string, userId: string, reaso
     }
   }
 
-  const o = mockEcommerceOrders.find((ord) => ord.id === orderId && ord.customer_id === userId);
+  const o = mockEcommerceOrders.find((ord) => ord.id === orderId);
   if (!o) throw new AppError('Order not found', 404, 'NOT_FOUND');
+  if (o.customer_id !== userId) {
+    throw new AppError('Unauthorized to cancel this order', 403, 'FORBIDDEN');
+  }
   const isDuplicate = o.order_status === 'CANCELLED';
+  if (!isDuplicate) {
+    // Restore stock cleanly once on first cancellation
+    for (const item of o.items || []) {
+      const catalogProd = mockCatalogProducts.find((p) => p.id === item.product_id);
+      if (catalogProd) {
+        const current = Number(catalogProd.stock_quantity ?? catalogProd.current_stock ?? 0);
+        catalogProd.stock_quantity = Math.round((current + Number(item.quantity || 0)) * 100) / 100;
+      }
+    }
+  }
   o.order_status = 'CANCELLED';
   o.cancellation_reason = reason;
   return { success: true, order_id: orderId, status: 'CANCELLED', is_duplicate: isDuplicate };

@@ -90,12 +90,13 @@ export const authMiddleware = async (
       throw new AppError('Invalid or expired authentication token', 401, 'INVALID_TOKEN');
     }
 
-    // Fetch user profile from Supabase profiles table
+    // Fetch user profile from Supabase profiles table (matches either id or auth_user_id per Phase 12 schema)
     const { data: profile, error: profileError } = await supabaseClient
       .from('profiles')
       .select('id, full_name, role, is_active')
-      .eq('id', userData.user.id)
-      .single();
+      .or(`id.eq.${userData.user.id},auth_user_id.eq.${userData.user.id}`)
+      .limit(1)
+      .maybeSingle();
 
     if (profileError || !profile) {
       // Never honor arbitrary privileged user_metadata roles if no profile exists;

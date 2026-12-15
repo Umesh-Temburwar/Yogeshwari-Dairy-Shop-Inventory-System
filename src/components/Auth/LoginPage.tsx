@@ -6,6 +6,7 @@ import * as z from 'zod';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
+import { PLATFORM_BRANDING } from '../../config/branding';
 import { 
   isRegistrationAllowedSync, 
   syncRegistrationSettingFromCloud, 
@@ -349,11 +350,16 @@ export const LoginPage: React.FC = () => {
             />
           </div>
           <div className="pr-2">
-            <h1 className="text-base xl:text-xl font-black tracking-tight text-white leading-tight">
-              {t('shopName')}
-            </h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-base xl:text-xl font-black tracking-tight text-white leading-tight">
+                {PLATFORM_BRANDING.appName}
+              </h1>
+              <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-[10px] font-mono font-bold">
+                {PLATFORM_BRANDING.appHandle}
+              </span>
+            </div>
             <span className="text-[11px] font-semibold text-emerald-300 block">
-              {t('shopSubtitle')}
+              {PLATFORM_BRANDING.appSubtitle} &bull; Active Store: {t('shopName')} ({PLATFORM_BRANDING.activeStore.id})
             </span>
           </div>
         </div>
@@ -518,12 +524,15 @@ export const LoginPage: React.FC = () => {
                   />
                 </div>
                 <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight leading-tight">
-                  {t('shopName')}
+                  {PLATFORM_BRANDING.appHandle}
                 </h2>
                 <span className="inline-block px-2 py-0.5 mt-0.5 rounded-full bg-emerald-100/70 dark:bg-emerald-950/60 text-[10px] font-extrabold text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40">
-                  {t('shopSubtitle')}
+                  {PLATFORM_BRANDING.appSubtitle}
                 </span>
-                <p className="text-xs text-slate-500 dark:text-[#8FA69C] mt-1 font-medium">
+                <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-1 font-semibold">
+                  Active Store: {t('shopName')} &bull; <span className="font-mono text-emerald-700 dark:text-emerald-400">{PLATFORM_BRANDING.activeStore.id}</span>
+                </p>
+                <p className="text-xs text-slate-500 dark:text-[#8FA69C] mt-0.5 font-medium">
                   {mode === 'signin' && ('Sign in to continue')}
                   {mode === 'signup' && ('Create new operator account')}
                   {mode === 'forgot' && ('Reset your password')}

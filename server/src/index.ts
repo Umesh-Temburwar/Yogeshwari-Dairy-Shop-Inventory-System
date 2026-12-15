@@ -81,10 +81,16 @@ app.use(express.urlencoded({ extended: true }));
 const healthHandler = (_req: Request, res: Response) => {
   sendSuccess(res, {
     status: 'healthy',
+    platform: 'Quicker',
+    service: 'quicker-backend',
+    active_store: {
+      id: 'YOGESHWARI_MAIN',
+      name: 'Yogeshwari Dairy Products',
+    },
     timestamp: new Date().toISOString(),
     uptime: process.uptime(),
     environment: ENV.NODE_ENV,
-  }, 'Dairy Shop Inventory API is operational');
+  }, 'Quicker Shared Backend API is operational (Active Store: Yogeshwari Dairy Products)');
 };
 
 app.get('/health', healthHandler);

@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.yogeshwari.dairyinventory',
-  appName: 'Yogeshwari Dairy Inventory',
+  appName: 'Quicker Store',
   webDir: 'dist',
   server: {
     androidScheme: 'https',

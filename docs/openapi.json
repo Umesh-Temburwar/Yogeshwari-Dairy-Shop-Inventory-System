@@ -1,9 +1,9 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "Yogeshwari Dairy Quick-Commerce Shared API",
+    "title": "Quicker Shared Backend API (quicker-backend)",
     "version": "1.5.0",
-    "description": "Shared REST API serving Customer E-Commerce, Store Partner Inventory/POS, Delivery Rider, and Super Admin applications on a single Supabase PostgreSQL database."
+    "description": "Quicker 4-app quick-commerce REST API serving Quicker (quicker-customer), Quicker Store (quicker-store), Quicker Partner (quicker-partner), and Quicker Control (quicker-control). Active Store: Yogeshwari Dairy Products (YOGESHWARI_MAIN)."
   },
   "servers": [
     { "url": "/api/v1", "description": "API v1 Base Path" }

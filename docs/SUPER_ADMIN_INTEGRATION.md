@@ -1,4 +1,7 @@
-# Super Admin Control Portal API Foundation (`/api/v1/super-admin`)
+# Quicker Control (`quicker-control`) — Super Admin Platform API Foundation (`/api/v1/super-admin`)
+
+**Ecosystem:** Quicker • **Target Repository:** `quicker-control` -> connects to `quicker-backend`
+**Active Store:** Yogeshwari Dairy Products (`YOGESHWARI_MAIN` — single active store)
 
 Strictly guarded by `authMiddleware` + `requireRole('super_admin')`. Store owners, managers, cashiers, riders, and customers receive `403 FORBIDDEN`.
 

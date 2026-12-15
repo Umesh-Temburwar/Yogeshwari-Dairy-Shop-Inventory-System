@@ -1,15 +1,29 @@
-# Yogeshwari Dairy Quick-Commerce Four-App Architecture
+# Quicker Ecosystem — Four-App Quick-Commerce Architecture
+
+> **Tagline:** *Faster Shopping. Smarter Living.*
+> **Registered Single Active Store:** `Yogeshwari Dairy Products` (**Store ID:** `YOGESHWARI_MAIN`)
+> **Pre-Launch Brand Check Note:** Before commercial launch, verify trademark and domain availability for **Quicker** due to phonetic similarity with the existing Indian brand **Quikr**.
+
+## Complete 4-App Ecosystem & Repositories
+
+| Application | Brand Name | Repository | Handle / Role |
+| :--- | :--- | :--- | :--- |
+| **Customer Shopping App** | **Quicker** | `quicker-customer` | Storefront, Cart & Order Tracking |
+| **Inventory & POS App (This Repo)** | **Quicker Store** (`quickerstore`) | `quicker-store` | Store Partner Platform (`YOGESHWARI_MAIN`) |
+| **Delivery Rider App** | **Quicker Partner** | `quicker-partner` | Pickup, Live GPS, OTP Delivery & COD |
+| **Super Admin Platform** | **Quicker Control** | `quicker-control` | Platform Monitoring, Stores, Riders & Settlements |
+| **Shared API Gateway** | **Quicker Backend** | `quicker-backend` | Express `/api/v1` + Supabase Integration |
 
 ## System Overview
 
-The **Yogeshwari Dairy Shop** ecosystem uses a **single Supabase PostgreSQL database** and a **shared Express API gateway (`server/`)** serving four independently deployed applications:
+The **Quicker** ecosystem uses a **single Supabase PostgreSQL database** and the **Quicker Backend (`quicker-backend`)** serving all four independently deployed applications:
 
 ```mermaid
 flowchart LR
-    C["1. Customer E-Commerce App"] -->|REST + JWT| API["Shared Express Backend (/api/v1)"]
-    S["2. Store Partner / Inventory & POS App"] -->|REST + JWT| API
-    R["3. Delivery Rider App"] -->|REST + JWT| API
-    A["4. Super Admin Control Portal"] -->|REST + JWT| API
+    C["1. Quicker (quicker-customer)"] -->|REST + JWT| API["Quicker Backend (/api/v1)"]
+    S["2. Quicker Store (quicker-store)"] -->|REST + JWT| API
+    R["3. Quicker Partner (quicker-partner)"] -->|REST + JWT| API
+    A["4. Quicker Control (quicker-control)"] -->|REST + JWT| API
 
     C -->|Scoped Read/Realtime| DB[("Single Supabase PostgreSQL + Auth + Realtime")]
     S -->|Counter POS + Orders Realtime| DB

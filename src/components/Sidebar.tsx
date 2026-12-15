@@ -3,6 +3,7 @@ import ydoLogo from '../assets/YDO_logo.jpg';
 import { useStore, AppView } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
+import { PLATFORM_BRANDING } from '../config/branding';
 import {
   House,
   ShoppingCart,
@@ -502,13 +503,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }}
                   />
                 </div>
-                <div className="min-w-0 flex items-center gap-1.5">
-                  <span className="text-[14px] font-bold text-slate-900 dark:text-[#E7F0EC] tracking-tight truncate">
-                    {'Yogeshwari Dairy'}
-                  </span>
-                  <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 shrink-0">
-                    POS
-                  </span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[14px] font-extrabold text-slate-900 dark:text-[#E7F0EC] tracking-tight truncate">
+                      {PLATFORM_BRANDING.appHandle}
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 shrink-0">
+                      POS
+                    </span>
+                  </div>
+                  <div className="text-[10px] font-medium text-slate-500 dark:text-[#8FA69C] truncate">
+                    {PLATFORM_BRANDING.activeStore.name} • {PLATFORM_BRANDING.activeStore.id}
+                  </div>
                 </div>
               </div>
 

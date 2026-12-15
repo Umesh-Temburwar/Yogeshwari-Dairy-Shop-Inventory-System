@@ -1,4 +1,7 @@
-# Rider App Integration Specification (`/api/v1/rider`)
+# Quicker Partner (`quicker-partner`) — Delivery Rider Integration Specification (`/api/v1/rider`)
+
+**Ecosystem:** Quicker • **Target Repository:** `quicker-partner` -> connects to `quicker-backend`
+**Active Store:** Yogeshwari Dairy Products (`YOGESHWARI_MAIN`)
 
 All endpoints require `Authorization: Bearer <supabase_jwt>` with role `delivery_boy`. Every order operation validates `order.assigned_rider_id` (or linked `riders.id` / phone) on the server and rejects unassigned access with `403 FORBIDDEN`.
 

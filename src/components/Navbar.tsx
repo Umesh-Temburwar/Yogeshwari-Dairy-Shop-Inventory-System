@@ -5,6 +5,7 @@ import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { useRealtimeStatus } from '../hooks/useRealtimeStatus';
 import { useStore } from '../context/StoreContext';
+import { PLATFORM_BRANDING } from '../config/branding';
 import { 
   PanelLeftClose, 
   PanelLeft,
@@ -107,11 +108,11 @@ export const Navbar: React.FC<NavbarProps> = ({
             />
           </div>
 
-          {/* Shop Title - single line, truncate, online dot beside title */}
+          {/* Platform & Active Store Title - single line, truncate, online dot beside title */}
           <div className="min-w-0 truncate">
             <div className="flex items-center gap-1.5">
               <span className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-[#E7F0EC] tracking-tight truncate">
-                {t('shopName')}
+                {PLATFORM_BRANDING.appHandle}
               </span>
               <span className="relative flex h-2 w-2 shrink-0" title={realtimeStatus === 'CONNECTED' ? 'Online' : 'Syncing'}>
                 {realtimeStatus === 'CONNECTED' ? (
@@ -124,11 +125,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                 )}
               </span>
               <span className="hidden md:inline-block px-1.5 py-0.5 text-[10px] font-bold rounded-md bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40 shrink-0">
-                {t('erpBadge')}
+                {PLATFORM_BRANDING.appSubtitle}
+              </span>
+              <span className="hidden lg:inline-block px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-md bg-slate-100 dark:bg-[#1A2A25] text-slate-600 dark:text-[#8FA69C] border border-slate-200 dark:border-[#24352F] shrink-0">
+                {PLATFORM_BRANDING.activeStore.id}
               </span>
             </div>
-            <p className="text-xs text-slate-500 dark:text-[#8FA69C] font-medium truncate hidden xl:block">
-              {t('shopSubtitle')}
+            <p className="text-[11px] text-slate-500 dark:text-[#8FA69C] font-medium truncate">
+              Active Store: <span className="font-semibold text-slate-700 dark:text-slate-200">{t('shopName')}</span>
             </p>
           </div>
         </div>

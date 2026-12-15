@@ -1,4 +1,7 @@
-# Customer E-Commerce App Integration Handoff
+# Quicker (`quicker-customer`) — Customer Shopping App Integration Handoff
+
+**Ecosystem:** Quicker (*Faster Shopping. Smarter Living.*) • **Active Store:** Yogeshwari Dairy Products (`YOGESHWARI_MAIN`)
+**Target Repository:** `quicker-customer` -> connects to `quicker-backend` (`/api/v1/ecommerce`)
 
 ## Prerequisites Before Customer Integration
 

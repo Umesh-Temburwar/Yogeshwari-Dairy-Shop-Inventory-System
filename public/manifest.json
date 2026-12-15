@@ -1,7 +1,7 @@
 {
-  "name": "Yogeshwari Dairy & Products",
-  "short_name": "Yogeshwari Dairy",
-  "description": "Smart Dairy ERP, Counter Billing & Inventory Management",
+  "name": "Quicker Store — Store Partner Platform",
+  "short_name": "Quicker Store",
+  "description": "Quicker Store Inventory, POS Billing & Quick-Commerce Platform — Active Store: Yogeshwari Dairy Products (YOGESHWARI_MAIN)",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",

@@ -6,7 +6,14 @@
     "description": "Quicker 4-app quick-commerce REST API serving Quicker (quicker-customer), Quicker Store (quicker-store), Quicker Partner (quicker-partner), and Quicker Control (quicker-control). Active Store: Yogeshwari Dairy Products (YOGESHWARI_MAIN)."
   },
   "servers": [
-    { "url": "/api/v1", "description": "API v1 Base Path" }
+    {
+      "url": "https://yogeshwari-dairy-shop-inventory-system.onrender.com/api/v1",
+      "description": "Production Render Backend API v1"
+    },
+    {
+      "url": "/api/v1",
+      "description": "Relative API v1 Base Path"
+    }
   ],
   "components": {
     "securitySchemes": {
@@ -21,20 +28,36 @@
     "/auth/login": { "post": { "summary": "Staff/User login", "responses": { "200": { "description": "OK" } } } },
     "/auth/register": { "post": { "summary": "Admin-only staff registration", "security": [{ "bearerAuth": [] }], "responses": { "201": { "description": "Created" } } } },
     "/ecommerce/products": { "get": { "summary": "Sanitized public catalog with FEFO batch stock", "responses": { "200": { "description": "OK" } } } },
-    "/ecommerce/categories": { "get": { "summary": "Public categories", "responses": { "200": { "description": "OK" } } } },
-    "/ecommerce/store-status": { "get": { "summary": "Public store open/closed & ETA", "responses": { "200": { "description": "OK" } } } },
+    "/ecommerce/products/{id}": { "get": { "summary": "Public single product availability & pricing", "responses": { "200": { "description": "OK" } } } },
+    "/ecommerce/categories": { "get": { "summary": "Public categories with custom image_url", "responses": { "200": { "description": "OK" } } } },
+    "/ecommerce/store-status": { "get": { "summary": "Public store open/closed & delivery ETA", "responses": { "200": { "description": "OK" } } } },
     "/ecommerce/delivery-zones": { "get": { "summary": "Serviceable delivery pincodes & fees", "responses": { "200": { "description": "OK" } } } },
     "/ecommerce/cart/validate": { "post": { "summary": "Authoritative server cart pricing & stock check", "responses": { "200": { "description": "OK" } } } },
+    "/ecommerce/auth/register": { "post": { "summary": "Customer registration (role = customer)", "responses": { "201": { "description": "Created" } } } },
+    "/ecommerce/auth/login": { "post": { "summary": "Customer login returning JWT access token", "responses": { "200": { "description": "OK" } } } },
+    "/ecommerce/auth/me": { "get": { "summary": "Authenticated customer profile", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
+    "/ecommerce/addresses": {
+      "get": { "summary": "List customer delivery addresses", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } },
+      "post": { "summary": "Create customer delivery address", "security": [{ "bearerAuth": [] }], "responses": { "201": { "description": "Created" } } }
+    },
+    "/ecommerce/addresses/{id}": {
+      "get": { "summary": "Fetch single customer delivery address", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } },
+      "put": { "summary": "Update customer delivery address", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } },
+      "delete": { "summary": "Delete customer delivery address", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } }
+    },
     "/ecommerce/orders": {
       "get": { "summary": "List authenticated customer orders", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } },
       "post": { "summary": "Place order atomically with FEFO batch deduction", "security": [{ "bearerAuth": [] }], "responses": { "201": { "description": "Created" } } }
+    },
+    "/ecommerce/orders/{id}": {
+      "get": { "summary": "Fetch owner-scoped order details (includes decrypted delivery_otp while RIDER_ASSIGNED or OUT_FOR_DELIVERY)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } }
     },
     "/ecommerce/orders/{id}/cancel": { "post": { "summary": "Idempotent customer cancellation + batch restoration", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
     "/ecommerce/admin/orders": { "get": { "summary": "List store orders (scoped to rider when role=delivery_boy)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
     "/ecommerce/admin/orders/{id}/picking-list": { "get": { "summary": "Fetch FEFO batches & shelf locations for order packing", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
     "/ecommerce/admin/orders/{id}/packing-progress": { "patch": { "summary": "Persist verified packed item counts & update stage", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
     "/ecommerce/admin/orders/{id}/status": { "patch": { "summary": "State-machine validated order status update", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
-    "/ecommerce/admin/orders/{id}/assign-rider": { "post": { "summary": "Assign rider and generate hashed 4-digit delivery OTP", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
+    "/ecommerce/admin/orders/{id}/assign-rider": { "post": { "summary": "Assign rider and generate hashed + encrypted 4-digit delivery OTP", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
     "/ecommerce/admin/riders": { "get": { "summary": "List active riders and duty status", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
     "/ecommerce/admin/delivery-zones": { "put": { "summary": "Upsert serviceable pincodes and fees", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
     "/ecommerce/admin/store-status": { "patch": { "summary": "Toggle store open/closed & delivery ETA", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },

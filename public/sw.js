@@ -12,8 +12,9 @@ function isCacheableImageRequest(request) {
   const url = new URL(request.url);
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;
 
-  // Never cache Supabase REST/Auth/Realtime/Functions API calls
+  // Never cache Express API, Supabase REST/Auth/Realtime/Functions API calls
   if (
+    url.pathname.includes('/api/') ||
     url.pathname.includes('/rest/v1/') ||
     url.pathname.includes('/auth/v1/') ||
     url.pathname.includes('/functions/v1/') ||

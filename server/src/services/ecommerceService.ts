@@ -1,4 +1,5 @@
 import { supabaseClient, supabaseAdmin, isSupabaseConfigured } from '../config/supabase.js';
+import { isDevAuthAllowed } from '../middleware/authMiddleware.js';
 import { AppError } from '../utils/AppError.js';
 import {
   CustomerRegisterInput,
@@ -426,8 +427,8 @@ export const getPublicCategories = async (): Promise<Array<{
 export const customerRegister = async (input: CustomerRegisterInput) => {
   const { email, password, fullName, phone } = input;
 
-  // Development & test emails ending with @dairy.local bypass live Supabase email rate limits
-  if (email.endsWith('@dairy.local') || !isSupabaseConfigured() || !supabaseClient) {
+  // Development & test emails ending with @dairy.local bypass live Supabase email rate limits ONLY when dev auth is explicitly enabled
+  if (isDevAuthAllowed() && (email.endsWith('@dairy.local') || !isSupabaseConfigured() || !supabaseClient)) {
     const devId = `customer-${generateUUID()}`;
     return {
       user: {
@@ -489,25 +490,14 @@ export const customerRegister = async (input: CustomerRegisterInput) => {
     };
   }
 
-  // Development Fallback
-  const devId = `customer-${generateUUID()}`;
-  return {
-    user: {
-      id: devId,
-      email,
-      fullName,
-      phone,
-      role: 'customer' as const,
-    },
-    token: `dev-token-customer-${devId}`,
-  };
+  throw new AppError('Authentication service is unavailable', 503, 'AUTH_SERVICE_UNAVAILABLE');
 };
 
 export const customerLogin = async (input: CustomerLoginInput) => {
   const { email, password } = input;
 
-  // Development quick logins
-  if (email.endsWith('@dairy.local') || !isSupabaseConfigured() || !supabaseClient) {
+  // Development quick logins restricted to test / explicit local dev mode
+  if (isDevAuthAllowed() && (email.endsWith('@dairy.local') || !isSupabaseConfigured() || !supabaseClient)) {
     return {
       user: {
         id: 'dev-customer-id',
@@ -518,6 +508,10 @@ export const customerLogin = async (input: CustomerLoginInput) => {
       },
       token: 'dev-token-customer',
     };
+  }
+
+  if (!isSupabaseConfigured() || !supabaseClient) {
+    throw new AppError('Authentication service is unavailable', 503, 'AUTH_SERVICE_UNAVAILABLE');
   }
 
   const { data, error } = await supabaseClient.auth.signInWithPassword({
@@ -1047,50 +1041,59 @@ export const createEcommerceOrder = async (
 
   // 2. Execute via atomic database function fn_create_ecommerce_order_atomic if available
   if (isSupabaseConfigured() && client) {
-    try {
-      const { data: rpcRes, error: rpcErr } = await client.rpc('fn_create_ecommerce_order_atomic', {
-        p_order_id: orderId,
-        p_order_no: orderNo,
-        p_idempotency_key: input.idempotency_key,
-        p_customer_id: customerId,
-        p_customer_name: input.delivery_address.recipient_name,
-        p_customer_phone: input.delivery_address.phone,
-        p_customer_email: userEmail,
-        p_delivery_address: input.delivery_address,
-        p_payment_method: input.payment_method,
-        p_payment_reference: input.payment_reference || null,
-        p_subtotal: cartCheck.subtotal,
-        p_delivery_fee: cartCheck.delivery_fee,
-        p_discount_amount: 0,
-        p_total_amount: cartCheck.total_amount,
-        p_items: cartCheck.items.map((it) => ({
-          product_id: it.product_id,
-          product_name: it.product_name,
-          quantity: it.quantity,
-          pack_size: it.pack_size,
-          unit: it.unit,
-          unit_price: it.unit_price,
-          mrp: it.mrp,
-          total_price: it.total_price,
-          image_url: it.image_url,
-        })),
-        p_cart_session_id: input.cart_session_id || null,
-      });
+    const { data: rpcRes, error: rpcErr } = await client.rpc('fn_create_ecommerce_order_atomic', {
+      p_order_id: orderId,
+      p_order_no: orderNo,
+      p_idempotency_key: input.idempotency_key,
+      p_customer_id: customerId,
+      p_customer_name: input.delivery_address.recipient_name,
+      p_customer_phone: input.delivery_address.phone,
+      p_customer_email: userEmail,
+      p_delivery_address: input.delivery_address,
+      p_payment_method: input.payment_method,
+      p_payment_reference: input.payment_reference || null,
+      p_subtotal: cartCheck.subtotal,
+      p_delivery_fee: cartCheck.delivery_fee,
+      p_discount_amount: 0,
+      p_total_amount: cartCheck.total_amount,
+      p_items: cartCheck.items.map((it) => ({
+        product_id: it.product_id,
+        product_name: it.product_name,
+        quantity: it.quantity,
+        pack_size: it.pack_size,
+        unit: it.unit,
+        unit_price: it.unit_price,
+        mrp: it.mrp,
+        total_price: it.total_price,
+        image_url: it.image_url,
+      })),
+      p_cart_session_id: input.cart_session_id || null,
+    });
 
-      if (!rpcErr && rpcRes && rpcRes.success) {
-        return {
-          order_id: rpcRes.order_id || orderId,
-          order_no: rpcRes.order_no || orderNo,
-          total_amount: rpcRes.total_amount || cartCheck.total_amount,
-          order_status: rpcRes.order_status || 'PLACED',
-          payment_method: input.payment_method,
-          estimated_delivery_time: inMemoryStoreStatus.delivery_time || '15-25 mins',
-          items: cartCheck.items,
-        };
-      }
-    } catch {
-      // Fallback below
+    if (rpcErr) {
+      const msg = rpcErr.message || 'Order creation failed';
+      const isStockErr = msg.includes('INSUFFICIENT_STOCK') || msg.includes('INSUFFICIENT_BATCH_STOCK');
+      throw new AppError(
+        msg,
+        isStockErr ? 400 : 500,
+        isStockErr ? 'INSUFFICIENT_STOCK' : 'ORDER_CREATION_FAILED',
+        rpcErr
+      );
     }
+
+    if (rpcRes && rpcRes.success) {
+      return {
+        order_id: rpcRes.order_id || orderId,
+        order_no: rpcRes.order_no || orderNo,
+        total_amount: rpcRes.total_amount || cartCheck.total_amount,
+        order_status: rpcRes.order_status || 'PLACED',
+        payment_method: input.payment_method,
+        estimated_delivery_time: inMemoryStoreStatus.delivery_time || '15-25 mins',
+        items: cartCheck.items,
+      };
+    }
+
+    throw new AppError('Atomic order creation did not return a valid order record', 500, 'ORDER_CREATION_FAILED');
   }
 
   // Development Fallback Order (when DB RPC is not reachable in local mock tests)

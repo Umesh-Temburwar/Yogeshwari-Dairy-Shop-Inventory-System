@@ -78,7 +78,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const { activeView, setActiveView, metrics } = useStore();
   const { t, tr } = useLanguage();
   const activeStore = useActiveStoreProfile();
-  const { user, role, setRole, signOut, avatarUrl, hasCustomAvatar, ownerAvatarUrl } = useAuth();
+  const { user, role, workerProfile, setRole, signOut, avatarUrl, hasCustomAvatar, ownerAvatarUrl } = useAuth();
 
   // Collapsible group state persisted in localStorage
   // Default: all open on desktop (>=1024px); only active route's group open on mobile
@@ -209,20 +209,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isProfilePopoverOpen, isMobileOpen, onCloseMobile]);
 
-  // Active User display name: Nikhil Sakhare (Owner) vs Nilesh Sakhare (Admin)
   const currentUserName =
-    role === 'Owner' || user?.email?.toLowerCase().includes('yogeshwari')
+    typeof user?.user_metadata?.full_name === 'string' && user.user_metadata.full_name.trim()
+      ? user.user_metadata.full_name.trim()
+      : user?.email?.toLowerCase().includes('yogeshwari')
       ? 'Nikhil Sakhare'
-      : role === 'Admin' || user?.email?.toLowerCase().includes('nilu')
+      : user?.email?.toLowerCase().includes('nilu')
       ? 'Nilesh Sakhare'
-      : user?.user_metadata?.full_name || 'Nikhil Sakhare';
+      : role === 'Owner'
+      ? 'Shop Owner'
+      : 'Store Worker';
 
   const isOwnerUser =
-    !user?.email ||
-    user.email.toLowerCase() === 'yogeshwaridairy9896@gmail.com' ||
-    user.email.toLowerCase().includes('yogeshwari') ||
-    user.email.toLowerCase().includes('owner') ||
-    (user.user_metadata?.role === 'Owner' && !user.email.toLowerCase().includes('nilu'));
+    workerProfile !== null
+      ? workerProfile.isStoreOwner
+      : !user?.email ||
+        user.email.toLowerCase() === 'yogeshwaridairy9896@gmail.com' ||
+        user.email.toLowerCase().includes('yogeshwari') ||
+        user.email.toLowerCase().includes('owner') ||
+        (user.user_metadata?.role === 'Owner' && !user.email.toLowerCase().includes('nilu'));
 
   const expiringActionCount =
     (metrics.expiredBatchesCount || 0) +

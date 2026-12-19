@@ -52,14 +52,39 @@ export const getCachedActiveStoreProfile = (): ActiveStoreProfile => {
   return DEFAULT_ACTIVE_STORE_PROFILE;
 };
 
-export const fetchActiveStoreProfile = async (): Promise<ActiveStoreProfile> => {
+export const fetchActiveStoreProfile = async (explicitStoreId?: string | null): Promise<ActiveStoreProfile> => {
   try {
-    const { data, error } = await supabase
+    let targetStoreId = explicitStoreId || null;
+
+    if (!targetStoreId) {
+      const { data: authData } = await supabase.auth.getUser();
+      const authUser = authData?.user;
+      if (authUser) {
+        const { data: prof } = await supabase
+          .from('profiles')
+          .select('store_id')
+          .or(`id.eq.${authUser.id},auth_user_id.eq.${authUser.id}`)
+          .limit(1)
+          .maybeSingle();
+
+        if (prof?.store_id) {
+          targetStoreId = prof.store_id;
+        }
+      }
+    }
+
+    let query = supabase
       .from('stores')
-      .select('id, code, name, phone, email, address, city, state, pincode, delivery_eta, is_open')
-      .eq('code', PLATFORM_BRANDING.activeStore.id)
-      .eq('is_active', true)
-      .maybeSingle();
+      .select('id, code, name, phone, email, address, city, state, pincode, gst_number, logo_url, delivery_eta, is_open')
+      .eq('is_active', true);
+
+    if (targetStoreId) {
+      query = query.eq('id', targetStoreId);
+    } else {
+      query = query.eq('code', PLATFORM_BRANDING.activeStore.id);
+    }
+
+    const { data, error } = await query.maybeSingle();
 
     if (!error && data) {
       const merged: ActiveStoreProfile = {
@@ -73,6 +98,8 @@ export const fetchActiveStoreProfile = async (): Promise<ActiveStoreProfile> => 
         city: data.city || DEFAULT_ACTIVE_STORE_PROFILE.city,
         state: data.state || DEFAULT_ACTIVE_STORE_PROFILE.state,
         pincode: data.pincode || DEFAULT_ACTIVE_STORE_PROFILE.pincode,
+        gst_number: data.gst_number ?? DEFAULT_ACTIVE_STORE_PROFILE.gst_number,
+        logo_url: data.logo_url ?? DEFAULT_ACTIVE_STORE_PROFILE.logo_url,
         delivery_eta: data.delivery_eta || DEFAULT_ACTIVE_STORE_PROFILE.delivery_eta,
         is_open: typeof data.is_open === 'boolean' ? data.is_open : true,
       };

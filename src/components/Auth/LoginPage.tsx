@@ -86,7 +86,11 @@ export const LoginPage: React.FC = () => {
 
   // Zod Schemas based on current mode
   const signInSchema = z.object({
-    email: z.string().min(1, { message: t('authEmailRequired') }).email({ message: t('authEmailInvalid') }),
+    email: z
+      .string()
+      .trim()
+      .min(2, { message: 'Enter your Email, Username, or Worker ID (min 2 characters)' })
+      .refine((val) => !/\s/.test(val), { message: 'Email, Username, or Worker ID cannot contain spaces' }),
     password: z.string().min(1, { message: t('authPasswordRequired') }).min(6, { message: t('authPasswordMinLength') }),
     rememberMe: z.boolean().optional()
   });
@@ -170,6 +174,8 @@ export const LoginPage: React.FC = () => {
         const msg = error.message || '';
         if (msg.includes('Invalid login credentials') || msg.includes('invalid_grant')) {
           setFormError(t('authInvalidCredentials'));
+        } else if (msg.includes('Worker') || msg.includes('Username') || msg.includes('Phase 87') || msg.includes('Multiple shops') || msg.includes('deactivated')) {
+          setFormError(msg);
         } else if (msg.includes('too many') || msg.includes('rate limit')) {
           setFormError(t('authTooManyAttempts'));
         } else if (msg.includes('network') || msg.includes('fetch')) {
@@ -594,23 +600,23 @@ export const LoginPage: React.FC = () => {
                 {/* Form */}
                 <form onSubmit={handleSignInSubmit(onSignIn)} className="space-y-3.5" noValidate>
                   
-                  {/* Email Field */}
+                  {/* Email / Username / Worker ID Field */}
                   <div>
                     <label
                       htmlFor="signin-email"
                       className="block text-xs font-bold text-slate-700 dark:text-[#E7F0EC] mb-1.5"
                     >
-                      {t('authEmail')}
+                      Email, Username, or Worker ID
                     </label>
                     <div className="relative">
                       <Mail className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-[#8FA69C] pointer-events-none" />
                       <input
                         id="signin-email"
-                        type="email"
+                        type="text"
                         inputMode="email"
                         autoComplete="username"
                         autoFocus
-                        placeholder={t('authEmailPlaceholder')}
+                        placeholder="Email, username (rahul_pos), or Worker ID (WRK-01)"
                         aria-invalid={signInErrors.email ? 'true' : 'false'}
                         aria-describedby={signInErrors.email ? 'signin-email-error' : undefined}
                         {...registerSignIn('email')}

@@ -37,7 +37,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenAppDownload,
 }) => {
   const { t, language } = useLanguage();
-  const { user, role, signOut, avatarUrl, hasCustomAvatar } = useAuth();
+  const { user, role, workerProfile, signOut, avatarUrl, hasCustomAvatar } = useAuth();
   const { resolvedTheme, toggleTheme } = useTheme();
   const realtimeStatus = useRealtimeStatus();
   const { activeView, setActiveView, metrics } = useStore();
@@ -67,17 +67,23 @@ export const Navbar: React.FC<NavbarProps> = ({
     };
   }, [isProfileMenuOpen]);
 
-  // Active User display name: Nikhil Sakhare (Owner) vs Nilesh Sakhare (Admin)
-  const currentUserName = 
-    role === 'Owner' || user?.email?.toLowerCase().includes('yogeshwari')
+  const currentUserName =
+    typeof user?.user_metadata?.full_name === 'string' && user.user_metadata.full_name.trim()
+      ? user.user_metadata.full_name.trim()
+      : user?.email?.toLowerCase().includes('yogeshwari')
       ? 'Nikhil Sakhare'
-      : role === 'Admin' || user?.email?.toLowerCase().includes('nilu')
+      : user?.email?.toLowerCase().includes('nilu')
       ? 'Nilesh Sakhare'
-      : (user?.user_metadata?.full_name || 'Nikhil Sakhare');
+      : role === 'Owner'
+      ? 'Shop Owner'
+      : 'Store Worker';
 
-  const roleLabel = role === 'Owner'
-    ? ('Shop Owner')
-    : ('Counter Admin');
+  const roleLabel =
+    role === 'Owner'
+      ? 'Shop Owner'
+      : workerProfile?.workerCode
+      ? `${workerProfile.staffRole} (${workerProfile.workerCode})`
+      : 'Counter Admin';
 
   return (
     <header className="sticky top-0 z-30 min-h-16 w-full bg-white/95 dark:bg-[#131F1B]/95 backdrop-blur-md border-b border-slate-100 sm:border-slate-200 dark:border-[#24352F]/40 shadow-xs shrink-0 transition-colors duration-150 pt-[env(safe-area-inset-top,0px)]">

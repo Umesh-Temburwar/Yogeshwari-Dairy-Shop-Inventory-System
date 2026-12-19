@@ -28,7 +28,8 @@ import {
   SlidersHorizontal,
   CloudUpload,
   Clock,
-  ShoppingBag
+  ShoppingBag,
+  Users
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { fetchOnlineStoreConfig, updateOnlineStoreDeliveryTime } from '../../services/onlineOrdersService';
@@ -69,6 +70,7 @@ interface SettingsPageProps {
   onOpenPhotoDatabase: () => void;
   onOpenCategoryPhotos?: () => void;
   onOpenBrandLogos?: () => void;
+  onOpenWorkerManager?: () => void;
   onOpenImageHealth?: () => void;
   onOpenAppDownload: () => void;
   onCheckAppUpdate?: () => Promise<any>;
@@ -80,6 +82,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onOpenPhotoDatabase,
   onOpenCategoryPhotos,
   onOpenBrandLogos,
+  onOpenWorkerManager,
   onOpenImageHealth,
   onOpenAppDownload,
   onCheckAppUpdate,
@@ -98,6 +101,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const {
     user,
     role,
+    workerProfile,
     lockSecurity,
     signOut,
     avatarUrl,
@@ -236,15 +240,20 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   }, [products]);
 
   const currentUserName =
-    role === 'Owner' || user?.email?.toLowerCase().includes('yogeshwari')
+    typeof user?.user_metadata?.full_name === 'string' && user.user_metadata.full_name.trim()
+      ? user.user_metadata.full_name.trim()
+      : user?.email?.toLowerCase().includes('yogeshwari')
       ? 'Nikhil Sakhare'
-      : role === 'Admin' || user?.email?.toLowerCase().includes('nilu')
+      : user?.email?.toLowerCase().includes('nilu')
       ? 'Nilesh Sakhare'
-      : (typeof user?.user_metadata?.full_name === 'string' && user.user_metadata.full_name.trim()
-          ? user.user_metadata.full_name
-          : 'Nikhil Sakhare');
+      : role === 'Owner'
+      ? 'Shop Owner'
+      : 'Store Worker';
 
-  const roleLabel = role === 'Owner' ? 'Owner' : 'Operator';
+  const roleLabel =
+    role === 'Owner'
+      ? 'Owner'
+      : workerProfile?.staffRole || 'Operator';
 
   const handleToggleRegistration = async () => {
     if (role !== 'Owner' || isUpdatingReg) return;
@@ -485,11 +494,20 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               <div className="text-[15px] font-bold text-slate-900 dark:text-[#E7F0EC] truncate">
                 {currentUserName}
               </div>
-              <div className="flex items-center gap-2 mt-0.5 min-w-0">
+              <div className="flex items-center gap-2 mt-0.5 min-w-0 flex-wrap">
                 <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold shrink-0">
                   {roleLabel}
                 </span>
-                {user?.email && (
+                {workerProfile?.workerCode && (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#1A2A25] text-slate-700 dark:text-slate-200 font-mono text-[11px] font-bold shrink-0">
+                    ID: {workerProfile.workerCode}
+                  </span>
+                )}
+                {workerProfile?.username ? (
+                  <span className="text-xs font-mono text-slate-500 dark:text-[#8FA69C] truncate">
+                    @{workerProfile.username}
+                  </span>
+                ) : user?.email && (
                   <span className="text-xs text-slate-500 dark:text-[#8FA69C] truncate">
                     {user.email}
                   </span>
@@ -668,6 +686,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             onClick={onOpenChangePasscode}
             showChevron
           />
+
+          {onOpenWorkerManager && role === 'Owner' && (
+            <SettingRow
+              icon={<Users className="w-5 h-5" />}
+              tone="emerald"
+              title="Workers, IDs & Passwords"
+              subtitle="Create Worker IDs, customize usernames, passwords & store permissions"
+              onClick={onOpenWorkerManager}
+              showChevron
+            />
+          )}
 
           <SettingRow
             icon={<UserPlus className="w-5 h-5" />}

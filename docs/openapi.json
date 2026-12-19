@@ -1,0 +1,91 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Quicker Shared Backend API (quicker-backend)",
+    "version": "1.5.0",
+    "description": "Quicker 4-app quick-commerce REST API serving Quicker (quicker-customer), Quicker Store (quicker-store), Quicker Partner (quicker-partner), and Quicker Control (quicker-control). Active Store: Yogeshwari Dairy Products (YOGESHWARI_MAIN)."
+  },
+  "servers": [
+    {
+      "url": "https://yogeshwari-dairy-shop-inventory-system.onrender.com/api/v1",
+      "description": "Production Render Backend API v1"
+    },
+    {
+      "url": "/api/v1",
+      "description": "Relative API v1 Base Path"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "paths": {
+    "/auth/login": { "post": { "summary": "Staff/User login", "responses": { "200": { "description": "OK" } } } },
+    "/auth/register": { "post": { "summary": "Admin-only staff registration", "security": [{ "bearerAuth": [] }], "responses": { "201": { "description": "Created" } } } },
+    "/ecommerce/products": { "get": { "summary": "Sanitized public catalog with FEFO batch stock", "responses": { "200": { "description": "OK" } } } },
+    "/ecommerce/products/{id}": { "get": { "summary": "Public single product availability & pricing", "responses": { "200": { "description": "OK" } } } },
+    "/ecommerce/categories": { "get": { "summary": "Public categories with custom image_url", "responses": { "200": { "description": "OK" } } } },
+    "/ecommerce/store-status": { "get": { "summary": "Public store open/closed & delivery ETA", "responses": { "200": { "description": "OK" } } } },
+    "/ecommerce/delivery-zones": { "get": { "summary": "Serviceable delivery pincodes & fees", "responses": { "200": { "description": "OK" } } } },
+    "/ecommerce/cart/validate": { "post": { "summary": "Authoritative server cart pricing & stock check", "responses": { "200": { "description": "OK" } } } },
+    "/ecommerce/auth/register": { "post": { "summary": "Customer registration (role = customer)", "responses": { "201": { "description": "Created" } } } },
+    "/ecommerce/auth/login": { "post": { "summary": "Customer login returning JWT access token", "responses": { "200": { "description": "OK" } } } },
+    "/ecommerce/auth/me": { "get": { "summary": "Authenticated customer profile", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
+    "/ecommerce/addresses": {
+      "get": { "summary": "List customer delivery addresses", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } },
+      "post": { "summary": "Create customer delivery address", "security": [{ "bearerAuth": [] }], "responses": { "201": { "description": "Created" } } }
+    },
+    "/ecommerce/addresses/{id}": {
+      "get": { "summary": "Fetch single customer delivery address", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } },
+      "put": { "summary": "Update customer delivery address", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } },
+      "delete": { "summary": "Delete customer delivery address", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } }
+    },
+    "/ecommerce/orders": {
+      "get": { "summary": "List authenticated customer orders", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } },
+      "post": { "summary": "Place order atomically with FEFO batch deduction", "security": [{ "bearerAuth": [] }], "responses": { "201": { "description": "Created" } } }
+    },
+    "/ecommerce/orders/{id}": {
+      "get": { "summary": "Fetch owner-scoped order details (includes decrypted delivery_otp while RIDER_ASSIGNED or OUT_FOR_DELIVERY)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } }
+    },
+    "/ecommerce/orders/{id}/cancel": { "post": { "summary": "Idempotent customer cancellation + batch restoration", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
+    "/ecommerce/admin/orders": { "get": { "summary": "List store orders (scoped to rider when role=delivery_boy)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
+    "/ecommerce/admin/orders/{id}/picking-list": { "get": { "summary": "Fetch FEFO batches & shelf locations for order packing", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
+    "/ecommerce/admin/orders/{id}/packing-progress": { "patch": { "summary": "Persist verified packed item counts & update stage", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
+    "/ecommerce/admin/orders/{id}/status": { "patch": { "summary": "State-machine validated order status update", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
+    "/ecommerce/admin/orders/{id}/assign-rider": { "post": { "summary": "Assign rider and generate hashed + encrypted 4-digit delivery OTP", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
+    "/ecommerce/admin/riders": { "get": { "summary": "List active riders and duty status", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
+    "/ecommerce/admin/delivery-zones": { "put": { "summary": "Upsert serviceable pincodes and fees", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
+    "/ecommerce/admin/store-status": { "patch": { "summary": "Toggle store open/closed & delivery ETA", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
+    "/rider/profile": { "get": { "summary": "Authenticated rider profile", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
+    "/rider/duty-status": { "patch": { "summary": "Update ONLINE/BUSY/OFFLINE duty status", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
+    "/rider/orders": { "get": { "summary": "Orders strictly assigned to authenticated rider", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
+    "/rider/orders/{id}/accept": { "post": { "summary": "Accept assigned delivery", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
+    "/rider/orders/{id}/reject": { "post": { "summary": "Reject assignment back to READY_FOR_PICKUP", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
+    "/rider/orders/{id}/pickup": { "post": { "summary": "Confirm pickup and transition to OUT_FOR_DELIVERY", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
+    "/rider/orders/{id}/location": { "post": { "summary": "Push live rider GPS ping", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
+    "/rider/orders/{id}/complete-delivery": { "post": { "summary": "Verify customer OTP, record COD, mark DELIVERED", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
+    "/rider/orders/{id}/fail-delivery": { "post": { "summary": "Report failed delivery attempt", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
+    "/rider/earnings": { "get": { "summary": "Rider drop payout and COD collection summary", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
+    "/rider/cod-balance": { "get": { "summary": "Pending COD settlement balance", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
+    "/super-admin/stores": { "get": { "summary": "List stores (super_admin only)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
+    "/super-admin/stores/{id}/status": { "patch": { "summary": "Control store open/active status", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
+    "/super-admin/stores/{id}/performance": { "get": { "summary": "Store order & revenue metrics", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
+    "/super-admin/orders/live": { "get": { "summary": "Live order monitor across all statuses", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
+    "/super-admin/analytics/revenue": { "get": { "summary": "Combined POS & E-Commerce revenue", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
+    "/super-admin/analytics/inventory": { "get": { "summary": "Inventory health & valuation", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
+    "/super-admin/riders": { "get": { "summary": "List riders across stores", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
+    "/super-admin/riders/{id}/status": { "patch": { "summary": "Update rider verification/active state", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
+    "/super-admin/riders/{id}/settle-cod": { "post": { "summary": "Record COD settlement for rider", "security": [{ "bearerAuth": [] }], "responses": { "201": { "description": "Created" } } } },
+    "/super-admin/customers": { "get": { "summary": "Customer spend summary", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } },
+    "/super-admin/settings/global": {
+      "get": { "summary": "Read global store operational settings", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } },
+      "patch": { "summary": "Update global operational settings", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } }
+    },
+    "/super-admin/audit-logs": { "get": { "summary": "Read centralized audit log trail", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } } }
+  }
+}

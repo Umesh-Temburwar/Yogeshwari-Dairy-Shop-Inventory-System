@@ -28,7 +28,8 @@ import {
   SlidersHorizontal,
   CloudUpload,
   Clock,
-  ShoppingBag
+  ShoppingBag,
+  Users
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { fetchOnlineStoreConfig, updateOnlineStoreDeliveryTime } from '../../services/onlineOrdersService';
@@ -60,12 +61,16 @@ import {
   ToggleSwitch
 } from './SettingsPrimitives';
 import { CURRENT_APP_VERSION, CURRENT_BUILD_NUMBER } from '../../config/appVersion';
+import { PLATFORM_BRANDING } from '../../config/branding';
+import { useActiveStoreProfile } from '../../services/storeProfileService';
+import { QuickerStoreLogo } from '../Common/QuickerStoreLogo';
 
 interface SettingsPageProps {
   onOpenChangePasscode: () => void;
   onOpenPhotoDatabase: () => void;
   onOpenCategoryPhotos?: () => void;
   onOpenBrandLogos?: () => void;
+  onOpenWorkerManager?: () => void;
   onOpenImageHealth?: () => void;
   onOpenAppDownload: () => void;
   onCheckAppUpdate?: () => Promise<any>;
@@ -77,6 +82,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onOpenPhotoDatabase,
   onOpenCategoryPhotos,
   onOpenBrandLogos,
+  onOpenWorkerManager,
   onOpenImageHealth,
   onOpenAppDownload,
   onCheckAppUpdate,
@@ -91,9 +97,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     triggerGlobalBillingScanner
   } = useStore();
   const { resolvedTheme, toggleTheme } = useTheme();
+  const activeStore = useActiveStoreProfile();
   const {
     user,
     role,
+    workerProfile,
     lockSecurity,
     signOut,
     avatarUrl,
@@ -232,15 +240,20 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   }, [products]);
 
   const currentUserName =
-    role === 'Owner' || user?.email?.toLowerCase().includes('yogeshwari')
+    typeof user?.user_metadata?.full_name === 'string' && user.user_metadata.full_name.trim()
+      ? user.user_metadata.full_name.trim()
+      : user?.email?.toLowerCase().includes('yogeshwari')
       ? 'Nikhil Sakhare'
-      : role === 'Admin' || user?.email?.toLowerCase().includes('nilu')
+      : user?.email?.toLowerCase().includes('nilu')
       ? 'Nilesh Sakhare'
-      : (typeof user?.user_metadata?.full_name === 'string' && user.user_metadata.full_name.trim()
-          ? user.user_metadata.full_name
-          : 'Nikhil Sakhare');
+      : role === 'Owner'
+      ? 'Shop Owner'
+      : 'Store Worker';
 
-  const roleLabel = role === 'Owner' ? 'Owner' : 'Operator';
+  const roleLabel =
+    role === 'Owner'
+      ? 'Owner'
+      : workerProfile?.staffRole || 'Operator';
 
   const handleToggleRegistration = async () => {
     if (role !== 'Owner' || isUpdatingReg) return;
@@ -481,11 +494,20 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               <div className="text-[15px] font-bold text-slate-900 dark:text-[#E7F0EC] truncate">
                 {currentUserName}
               </div>
-              <div className="flex items-center gap-2 mt-0.5 min-w-0">
+              <div className="flex items-center gap-2 mt-0.5 min-w-0 flex-wrap">
                 <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold shrink-0">
                   {roleLabel}
                 </span>
-                {user?.email && (
+                {workerProfile?.workerCode && (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#1A2A25] text-slate-700 dark:text-slate-200 font-mono text-[11px] font-bold shrink-0">
+                    ID: {workerProfile.workerCode}
+                  </span>
+                )}
+                {workerProfile?.username ? (
+                  <span className="text-xs font-mono text-slate-500 dark:text-[#8FA69C] truncate">
+                    @{workerProfile.username}
+                  </span>
+                ) : user?.email && (
                   <span className="text-xs text-slate-500 dark:text-[#8FA69C] truncate">
                     {user.email}
                   </span>
@@ -664,6 +686,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             onClick={onOpenChangePasscode}
             showChevron
           />
+
+          {onOpenWorkerManager && role === 'Owner' && (
+            <SettingRow
+              icon={<Users className="w-5 h-5" />}
+              tone="emerald"
+              title="Workers, IDs & Passwords"
+              subtitle="Create Worker IDs, customize usernames, passwords & store permissions"
+              onClick={onOpenWorkerManager}
+              showChevron
+            />
+          )}
 
           <SettingRow
             icon={<UserPlus className="w-5 h-5" />}
@@ -1040,10 +1073,38 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             icon={<Download className="w-5 h-5" />}
             tone="teal"
             title="Download / Install Official APK"
-            subtitle="Install official Yogeshwari Dairy app for Android"
+            subtitle={`Install official ${PLATFORM_BRANDING.appName} app for Android`}
             onClick={onOpenAppDownload}
             showChevron
           />
+        </SettingSection>
+
+        {/* ABOUT QUICKER STORE & ACTIVE BUSINESS */}
+        <SettingSection title="ABOUT PLATFORM & ACTIVE STORE">
+          <div className="p-4 space-y-3 bg-white dark:bg-[#131F1B]">
+            <div className="flex items-center justify-between gap-3">
+              <QuickerStoreLogo size="md" showWordmark showSubtitle />
+              <span className="px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/40 shrink-0">
+                v{CURRENT_APP_VERSION}
+              </span>
+            </div>
+            <p className="text-xs text-slate-600 dark:text-[#8FA69C]">
+              {PLATFORM_BRANDING.appDescription} &bull; {PLATFORM_BRANDING.tagline}
+            </p>
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#1A2A25] border border-slate-200/80 dark:border-[#24352F] space-y-1 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-slate-800 dark:text-white">
+                  Active Store: {activeStore.name}
+                </span>
+                <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">
+                  {activeStore.code}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-[#8FA69C]">
+                {activeStore.address}, {activeStore.city} - {activeStore.pincode} &bull; {activeStore.phone}
+              </p>
+            </div>
+          </div>
         </SettingSection>
 
         {/* SECTION 5: DATA & PHOTOS */}

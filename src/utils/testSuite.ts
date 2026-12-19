@@ -59,7 +59,7 @@ export function runERPUnitTests(): { total: number; passed: number; failed: numb
 
     // Test 8: computeExpiryStatus future
     const expFuture = computeExpiryStatus('2099-01-01');
-    assert('computeExpiryStatus future is FRESH_SAFE', expFuture.status === 'FRESH_SAFE', expFuture.status, 'FRESH_SAFE');
+    assert('computeExpiryStatus future is FRESH', expFuture.status === 'FRESH', expFuture.status, 'FRESH');
   } catch (err: any) {
     results.push({
       name: 'Test execution exception',

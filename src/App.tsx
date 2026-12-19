@@ -44,6 +44,7 @@ const ChangeMasterPasscodeModal = React.lazy(() => import('./components/Settings
 const ProductImageManagerModal = React.lazy(() => import('./components/Admin/ProductImageManagerModal').then(m => ({ default: m.ProductImageManagerModal })));
 const CategoryPhotoManagerModal = React.lazy(() => import('./components/Admin/CategoryPhotoManagerModal').then(m => ({ default: m.CategoryPhotoManagerModal })));
 const BrandLogoManagerModal = React.lazy(() => import('./components/Admin/BrandLogoManagerModal').then(m => ({ default: m.BrandLogoManagerModal })));
+const WorkerManagerModal = React.lazy(() => import('./components/Admin/WorkerManagerModal').then(m => ({ default: m.WorkerManagerModal })));
 const ImageHealthView = React.lazy(() => import('./components/Admin/ImageHealthView').then(m => ({ default: m.ImageHealthView })));
 const SupplierPdfImportView = React.lazy(() => import('./components/SupplierImport/SupplierPdfImportView').then(m => ({ default: m.SupplierPdfImportView })));
 const EcommerceOrdersView = React.lazy(() => import('./components/Admin/EcommerceOrdersView').then(m => ({ default: m.EcommerceOrdersView })));
@@ -60,6 +61,7 @@ const MainContent: React.FC = () => {
   const [isPhotoDatabaseOpen, setIsPhotoDatabaseOpen] = useState(false);
   const [isCategoryPhotosOpen, setIsCategoryPhotosOpen] = useState(false);
   const [isBrandLogosOpen, setIsBrandLogosOpen] = useState(false);
+  const [isWorkerManagerOpen, setIsWorkerManagerOpen] = useState(false);
   const [isAppDownloadOpen, setIsAppDownloadOpen] = useState(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
 
@@ -119,7 +121,7 @@ const MainContent: React.FC = () => {
 
   // Handle hardware / browser Back button when modals or mobile drawers are open
   useEffect(() => {
-    const isAnyModalOpen = isAddProductOpen || isSettingsOpen || isChangePasscodeOpen || isReturnModalOpen || isMobileSidebarOpen || isAppDownloadOpen || isPhotoDatabaseOpen || isShortcutsOpen || isUpdateModalOpen;
+    const isAnyModalOpen = isAddProductOpen || isSettingsOpen || isChangePasscodeOpen || isReturnModalOpen || isMobileSidebarOpen || isAppDownloadOpen || isPhotoDatabaseOpen || isWorkerManagerOpen || isShortcutsOpen || isUpdateModalOpen;
     if (isAnyModalOpen) {
       window.history.pushState({ modalOpen: true }, '');
       const handleModalPop = () => {
@@ -130,6 +132,7 @@ const MainContent: React.FC = () => {
         if (isReturnModalOpen) setIsReturnModalOpen(false);
         if (isAppDownloadOpen) setIsAppDownloadOpen(false);
         if (isPhotoDatabaseOpen) setIsPhotoDatabaseOpen(false);
+        if (isWorkerManagerOpen) setIsWorkerManagerOpen(false);
         if (isShortcutsOpen) setIsShortcutsOpen(false);
         if (isUpdateModalOpen) dismissUpdate(true);
       };
@@ -138,7 +141,7 @@ const MainContent: React.FC = () => {
         window.removeEventListener('popstate', handleModalPop);
       };
     }
-  }, [isAddProductOpen, isSettingsOpen, isChangePasscodeOpen, isReturnModalOpen, isMobileSidebarOpen, isAppDownloadOpen, isPhotoDatabaseOpen, isShortcutsOpen, isUpdateModalOpen, dismissUpdate]);
+  }, [isAddProductOpen, isSettingsOpen, isChangePasscodeOpen, isReturnModalOpen, isMobileSidebarOpen, isAppDownloadOpen, isPhotoDatabaseOpen, isWorkerManagerOpen, isShortcutsOpen, isUpdateModalOpen, dismissUpdate]);
 
   // Capacitor Android Hardware Back-Button Management & Accidental Exit Prevention
   const lastBackPressTimeRef = useRef<number>(0);
@@ -236,6 +239,10 @@ const MainContent: React.FC = () => {
         setIsPhotoDatabaseOpen(false);
         return;
       }
+      if (isWorkerManagerOpen) {
+        setIsWorkerManagerOpen(false);
+        return;
+      }
       if (isSettingsOpen) {
         setIsSettingsOpen(false);
         return;
@@ -294,6 +301,7 @@ const MainContent: React.FC = () => {
     isAddProductOpen,
     isReturnModalOpen,
     isPhotoDatabaseOpen,
+    isWorkerManagerOpen,
     isSettingsOpen,
     isChangePasscodeOpen,
     isAppDownloadOpen,
@@ -387,13 +395,14 @@ const MainContent: React.FC = () => {
           onOpenChangePasscode={() => setIsChangePasscodeOpen(true)}
         />
 
-        {/* Main Content Area - pb-32 on mobile prevents bottom nav & floating POS button overlap */}
+        {/* Main Content Area - padding lives on the inner wrapper so sticky bars pin flush at scrollport top (y = 0) with zero gap */}
         <main
           id={MAIN_SCROLL_CONTAINER_ID}
-          className="flex-1 h-full p-2.5 sm:p-6 min-w-0 overflow-y-auto scroll-smooth pb-32 sm:pb-28 lg:pb-6 overscroll-y-auto relative"
+          className="flex-1 h-full min-w-0 overflow-y-auto scroll-smooth overscroll-y-auto relative"
         >
-          <Suspense fallback={<ViewFallbackSkeleton />}>
-            <div key={activeView} className="w-full animate-view-enter">
+          <div className="w-full px-2.5 sm:px-6 pt-2.5 sm:pt-6 pb-32 sm:pb-28 lg:pb-6">
+            <Suspense fallback={<ViewFallbackSkeleton />}>
+              <div key={activeView} className="w-full animate-view-enter">
               {activeView === 'dashboard' && (
                 <DashboardView
                   onOpenAddProduct={() => {
@@ -446,6 +455,7 @@ const MainContent: React.FC = () => {
                   onOpenPhotoDatabase={() => setIsPhotoDatabaseOpen(true)}
                   onOpenCategoryPhotos={() => setIsCategoryPhotosOpen(true)}
                   onOpenBrandLogos={() => setIsBrandLogosOpen(true)}
+                  onOpenWorkerManager={() => setIsWorkerManagerOpen(true)}
                   onOpenImageHealth={() => setActiveView('image-health')}
                   onOpenAppDownload={() => setIsAppDownloadOpen(true)}
                   onCheckAppUpdate={() => checkNow(true)}
@@ -458,6 +468,7 @@ const MainContent: React.FC = () => {
               {activeView === 'ecommerce-orders' && <EcommerceOrdersView />}
             </div>
           </Suspense>
+          </div>
         </main>
       </div>
 
@@ -523,6 +534,15 @@ const MainContent: React.FC = () => {
           <BrandLogoManagerModal
             isOpen={isBrandLogosOpen}
             onClose={() => setIsBrandLogosOpen(false)}
+          />
+        )}
+      </Suspense>
+
+      <Suspense fallback={null}>
+        {isWorkerManagerOpen && (
+          <WorkerManagerModal
+            isOpen={isWorkerManagerOpen}
+            onClose={() => setIsWorkerManagerOpen(false)}
           />
         )}
       </Suspense>

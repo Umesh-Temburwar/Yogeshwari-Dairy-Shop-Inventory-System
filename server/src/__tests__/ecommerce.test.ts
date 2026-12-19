@@ -1,10 +1,41 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
 import request from 'supertest';
 import app from '../index.js';
 import { allocateStockFefo, BatchStock } from '../utils/fefoLogic.js';
 import * as ecommerceService from '../services/ecommerceService.js';
 
 describe('E-Commerce Backend Integration Tests', { timeout: 20000 }, () => {
+  beforeAll(async () => {
+    await ecommerceService.updateStoreStatus(true, 'Store is open for isolated test suite', '6:00 AM', '15-25 mins');
+    ecommerceService.seedMockProduct({
+      id: '11111111-1111-4111-8111-111111111101',
+      name: 'Fresh Cow Milk 1L',
+      pack_size: '1 Litre',
+      category: 'Milk & Cream',
+      category_id: 'c1000000-0000-0000-0000-000000000001',
+      brand: 'In-House Dairy Farm',
+      brand_id: 'b1000000-0000-0000-0000-000000000005',
+      unit: 'Litre',
+      selling_price: 60,
+      mrp: 68,
+      stock_quantity: 50,
+      is_active: true,
+    });
+    ecommerceService.seedMockProduct({
+      id: '11111111-1111-4111-8111-111111111102',
+      name: 'Pure Desi Ghee 500ml',
+      pack_size: '500 ml',
+      category: 'Pure Ghee',
+      category_id: 'c1000000-0000-0000-0000-000000000005',
+      brand: 'Gowardhan',
+      brand_id: 'b1000000-0000-0000-0000-000000000004',
+      unit: 'Piece',
+      selling_price: 360,
+      mrp: 410,
+      stock_quantity: 20,
+      is_active: true,
+    });
+  });
   describe('1. Public Catalog & Sanitization Security', () => {
     it('GET /api/v1/ecommerce/products returns 200 and sanitizes sensitive fields', async () => {
       const res = await request(app).get('/api/v1/ecommerce/products');

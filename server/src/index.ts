@@ -12,14 +12,27 @@ const app: Express = express();
 // Security Headers
 app.use(helmet());
 
-// CORS Configuration
+// CORS Configuration (Strict allowlist across Store, Customer, Rider, Super Admin, and Capacitor origins)
 const allowedOrigins = [
   ENV.CLIENT_URL,
   process.env.APP_URL,
-  'http://localhost:5173',
-  'http://127.0.0.1:5173',
-  'http://localhost:5174',
-  'http://127.0.0.1:5174',
+  process.env.CUSTOMER_APP_URL,
+  process.env.RIDER_APP_URL,
+  process.env.SUPER_ADMIN_APP_URL,
+  ...ENV.CORS_ORIGINS,
+  'capacitor://localhost',
+  'https://localhost',
+  ...(ENV.NODE_ENV !== 'production'
+    ? [
+        'http://localhost:5173',
+        'http://127.0.0.1:5173',
+        'http://localhost:5174',
+        'http://127.0.0.1:5174',
+        'http://localhost:5175',
+        'http://127.0.0.1:5175',
+        'http://localhost:5176',
+      ]
+    : []),
 ].filter(Boolean) as string[];
 
 app.use(
@@ -28,13 +41,17 @@ app.use(
       origin: string | undefined,
       callback: (err: Error | null, allow?: boolean) => void
     ) => {
-      // Allow requests with no origin (like mobile apps, server-to-server or curl)
-      // or if origin is in allowed list / Vercel deployment preview domains
-      if (!origin || allowedOrigins.includes(origin) || origin.endsWith('.vercel.app')) {
-        callback(null, true);
-      } else {
-        callback(null, true); // Allow all in production reverse proxy
+      // Allow requests with no origin (native mobile apps, server-to-server health checks, curl/Supertest)
+      if (!origin) {
+        return callback(null, true);
       }
+      if (allowedOrigins.includes(origin) || origin.endsWith('.vercel.app')) {
+        return callback(null, true);
+      }
+      if (ENV.NODE_ENV !== 'production' && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin)) {
+        return callback(null, true);
+      }
+      return callback(new Error(`Origin ${origin} is not allowed by CORS`));
     },
     credentials: true,
   })
@@ -64,10 +81,16 @@ app.use(express.urlencoded({ extended: true }));
 const healthHandler = (_req: Request, res: Response) => {
   sendSuccess(res, {
     status: 'healthy',
+    platform: 'Quicker',
+    service: 'quicker-backend',
+    active_store: {
+      id: 'YOGESHWARI_MAIN',
+      name: 'Yogeshwari Dairy Products',
+    },
     timestamp: new Date().toISOString(),
     uptime: process.uptime(),
     environment: ENV.NODE_ENV,
-  }, 'Dairy Shop Inventory API is operational');
+  }, 'Quicker Shared Backend API is operational (Active Store: Yogeshwari Dairy Products)');
 };
 
 app.get('/health', healthHandler);

@@ -519,31 +519,78 @@ export const EcommerceOrdersView: React.FC = () => {
   ) => {
     setIsUpdatingStatus(orderId);
     try {
+      const nowIso = new Date().toISOString();
       const updates: Record<string, unknown> = {
         order_status: newStatus,
-        updated_at: new Date().toISOString()
+        updated_at: nowIso,
       };
 
       if (newStatus === 'CONFIRMED') {
-        updates.confirmed_at = new Date().toISOString();
+        updates.confirmed_at = nowIso;
+      } else if (newStatus === 'PICKING') {
+        updates.picking_started_at = nowIso;
+      } else if (newStatus === 'PACKING') {
+        updates.packed_at = nowIso;
+      } else if (newStatus === 'READY_FOR_PICKUP') {
+        updates.ready_for_pickup_at = nowIso;
+      } else if (newStatus === 'OUT_FOR_DELIVERY') {
+        updates.dispatched_at = nowIso;
       } else if (newStatus === 'DELIVERED') {
-        updates.delivered_at = new Date().toISOString();
-        if (paymentStatus) {
-          updates.payment_status = paymentStatus;
-        } else {
-          updates.payment_status = 'PAID';
-        }
+        updates.delivered_at = nowIso;
+        updates.payment_status = paymentStatus || 'PAID';
       }
 
-      const { error } = await supabase
-        .from('ecommerce_orders')
-        .update(updates)
-        .eq('id', orderId);
+      // 1. Try Express backend state-machine endpoint first when authenticated
+      let updatedViaBackend = false;
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const token = sessionData?.session?.access_token || localStorage.getItem('token');
+        if (token) {
+          const res = await fetch(`${BACKEND_BASE}/ecommerce/admin/orders/${orderId}/status`, {
+            method: 'PATCH',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ status: newStatus }),
+          });
+          if (res.ok) {
+            updatedViaBackend = true;
+          }
+        }
+      } catch {
+        // Fallback to direct Supabase below
+      }
+
+      let error: { message: string } | null = null;
+      if (!updatedViaBackend) {
+        const res = await supabase
+          .from('ecommerce_orders')
+          .update(updates)
+          .eq('id', orderId);
+        error = res.error;
+
+        // Legacy DB constraint fallback: map granular picking/packing stages to PREPARING if CHECK isn't upgraded
+        if (
+          error &&
+          ['PICKING', 'PACKING', 'READY_FOR_PICKUP', 'RIDER_ASSIGNED'].includes(newStatus)
+        ) {
+          const fallbackStatus = newStatus === 'RIDER_ASSIGNED' ? 'CONFIRMED' : 'PREPARING';
+          const retry = await supabase
+            .from('ecommerce_orders')
+            .update({ order_status: fallbackStatus, updated_at: nowIso })
+            .eq('id', orderId);
+          if (!retry.error) {
+            updates.order_status = fallbackStatus;
+            error = null;
+          }
+        }
+      }
 
       if (error) {
         showToast(`❌ Failed to update order: ${error.message}`);
       } else {
-        showToast(`✅ Order status updated to ${newStatus}`);
+        showToast(`✅ Order status updated to ${String(updates.order_status)}`);
         setOrders((prev) => {
           const next = prev.map((ord) => (ord.id === orderId ? { ...ord, ...updates } : ord));
           const stillHasUnaccepted = next.some((o) => o.order_status === 'PLACED');
@@ -639,15 +686,20 @@ export const EcommerceOrdersView: React.FC = () => {
 
   // Status counts
   const counts = useMemo(() => {
-    const res = {
+    const res: Record<'ALL' | EcommerceOrderStatus, number> = {
       ALL: orders.length,
       PLACED: 0,
       CONFIRMED: 0,
+      PICKING: 0,
+      PACKING: 0,
       PREPARING: 0,
+      READY_FOR_PICKUP: 0,
+      RIDER_ASSIGNED: 0,
       OUT_FOR_DELIVERY: 0,
       DELIVERED: 0,
+      FAILED_DELIVERY: 0,
       CANCELLED: 0,
-      REJECTED: 0
+      REJECTED: 0,
     };
     orders.forEach((o) => {
       if (res[o.order_status] !== undefined) {
@@ -663,6 +715,10 @@ export const EcommerceOrdersView: React.FC = () => {
       if (activeTab !== 'ALL') {
         if (activeTab === 'CANCELLED') {
           if (o.order_status !== 'CANCELLED' && o.order_status !== 'REJECTED') {
+            return false;
+          }
+        } else if (activeTab === 'PREPARING') {
+          if (!['PICKING', 'PACKING', 'PREPARING', 'READY_FOR_PICKUP'].includes(o.order_status)) {
             return false;
           }
         } else if (o.order_status !== activeTab) {
@@ -711,12 +767,21 @@ export const EcommerceOrdersView: React.FC = () => {
         return <StatusBadge label="Placed (New)" tone="amber" pulse={true} />;
       case 'CONFIRMED':
         return <StatusBadge label="Confirmed" tone="blue" />;
+      case 'PICKING':
+        return <StatusBadge label="Picking" tone="purple" />;
+      case 'PACKING':
       case 'PREPARING':
         return <StatusBadge label="Packing" tone="purple" />;
+      case 'READY_FOR_PICKUP':
+        return <StatusBadge label="Ready for Pickup" tone="blue" />;
+      case 'RIDER_ASSIGNED':
+        return <StatusBadge label="Rider Assigned" tone="cyan" />;
       case 'OUT_FOR_DELIVERY':
         return <StatusBadge label="Out for Delivery" tone="cyan" />;
       case 'DELIVERED':
         return <StatusBadge label="Delivered" tone="emerald" />;
+      case 'FAILED_DELIVERY':
+        return <StatusBadge label="Delivery Failed" tone="amber" />;
       case 'CANCELLED':
       case 'REJECTED':
         return <StatusBadge label={status === 'REJECTED' ? 'Rejected' : 'Cancelled'} tone="rose" />;
@@ -1043,7 +1108,7 @@ export const EcommerceOrdersView: React.FC = () => {
               Packing
             </span>
             <span className="text-sm sm:text-base font-bold text-purple-600 dark:text-purple-400 tabular-nums">
-              {counts.CONFIRMED + counts.PREPARING}
+              {counts.CONFIRMED + counts.PICKING + counts.PACKING + counts.PREPARING + counts.READY_FOR_PICKUP}
             </span>
           </button>
 
@@ -1124,10 +1189,18 @@ export const EcommerceOrdersView: React.FC = () => {
             <FilterChip
               label="Packing"
               active={activeTab === 'PREPARING'}
-              count={counts.PREPARING}
+              count={counts.PICKING + counts.PACKING + counts.PREPARING + counts.READY_FOR_PICKUP}
               onClick={() => setActiveTab('PREPARING')}
               role="tab"
               aria-selected={activeTab === 'PREPARING'}
+            />
+            <FilterChip
+              label="Rider Assigned"
+              active={activeTab === 'RIDER_ASSIGNED'}
+              count={counts.RIDER_ASSIGNED}
+              onClick={() => setActiveTab('RIDER_ASSIGNED')}
+              role="tab"
+              aria-selected={activeTab === 'RIDER_ASSIGNED'}
             />
             <FilterChip
               label="Out for Delivery"
@@ -1145,6 +1218,17 @@ export const EcommerceOrdersView: React.FC = () => {
               role="tab"
               aria-selected={activeTab === 'DELIVERED'}
             />
+            {counts.FAILED_DELIVERY > 0 && (
+              <FilterChip
+                label="Failed"
+                active={activeTab === 'FAILED_DELIVERY'}
+                count={counts.FAILED_DELIVERY}
+                countVariant="amber"
+                onClick={() => setActiveTab('FAILED_DELIVERY')}
+                role="tab"
+                aria-selected={activeTab === 'FAILED_DELIVERY'}
+              />
+            )}
             <FilterChip
               label="Cancelled"
               active={activeTab === 'CANCELLED'}
@@ -1341,8 +1425,11 @@ export const EcommerceOrdersView: React.FC = () => {
           {filteredOrders.map((order) => {
             const isPlaced = order.order_status === 'PLACED';
             const isConfirmed = order.order_status === 'CONFIRMED';
-            const isPreparing = order.order_status === 'PREPARING';
+            const isPreparing = ['PICKING', 'PACKING', 'PREPARING', 'READY_FOR_PICKUP'].includes(order.order_status);
+            const isReadyForPickup = order.order_status === 'READY_FOR_PICKUP';
+            const isRiderAssigned = order.order_status === 'RIDER_ASSIGNED';
             const isOutForDelivery = order.order_status === 'OUT_FOR_DELIVERY';
+            const isFailedDelivery = order.order_status === 'FAILED_DELIVERY';
             const isDelivered = order.order_status === 'DELIVERED';
             const isCancelled = order.order_status === 'CANCELLED' || order.order_status === 'REJECTED';
             const isCod = order.payment_method === 'COD';
@@ -1350,7 +1437,7 @@ export const EcommerceOrdersView: React.FC = () => {
             const isNew = newOrderIds.has(order.id) || isPlaced;
             const isExpanded = expandedMap[order.id] !== undefined
               ? expandedMap[order.id]
-              : (isPlaced || isConfirmed || isPreparing || isNew);
+              : (isPlaced || isConfirmed || isPreparing || isRiderAssigned || isFailedDelivery || isNew);
 
             const totalItems = order.items?.length || 0;
             const isItemsExpanded = !!expandedItemsMap[order.id];
@@ -1579,17 +1666,27 @@ export const EcommerceOrdersView: React.FC = () => {
                           <span className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-400">
                             {order.order_status === 'PLACED' && '1. Placed'}
                             {order.order_status === 'CONFIRMED' && '2. Confirmed'}
-                            {order.order_status === 'PREPARING' && '3. Packing'}
-                            {order.order_status === 'OUT_FOR_DELIVERY' && '4. Out for Delivery'}
-                            {order.order_status === 'DELIVERED' && '5. Delivered'}
+                            {order.order_status === 'PICKING' && '3. FEFO Picking'}
+                            {(order.order_status === 'PACKING' || order.order_status === 'PREPARING') && '3. Packing'}
+                            {order.order_status === 'READY_FOR_PICKUP' && '4. Ready for Pickup'}
+                            {order.order_status === 'RIDER_ASSIGNED' && '4. Rider Assigned'}
+                            {order.order_status === 'OUT_FOR_DELIVERY' && '5. Out for Delivery'}
+                            {order.order_status === 'FAILED_DELIVERY' && 'Delivery Failed (Retry)'}
+                            {order.order_status === 'DELIVERED' && '6. Delivered'}
                           </span>
                         </div>
                         <div className="grid grid-cols-4 gap-1.5">
                           <div className="h-1.5 rounded-full bg-emerald-500" title="1. Placed" />
-                          <div className={`h-1.5 rounded-full transition-all ${['CONFIRMED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED'].includes(order.order_status) ? 'bg-emerald-500' : 'bg-slate-200 dark:bg-slate-700'}`} title="2. Confirmed" />
-                          <div className={`h-1.5 rounded-full transition-all ${['PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED'].includes(order.order_status) ? 'bg-emerald-500' : 'bg-slate-200 dark:bg-slate-700'}`} title="3. Packing" />
-                          <div className={`h-1.5 rounded-full transition-all ${['OUT_FOR_DELIVERY', 'DELIVERED'].includes(order.order_status) ? 'bg-emerald-500' : 'bg-slate-200 dark:bg-slate-700'}`} title="4. Out for Delivery" />
+                          <div className={`h-1.5 rounded-full transition-all ${['CONFIRMED', 'PICKING', 'PACKING', 'PREPARING', 'READY_FOR_PICKUP', 'RIDER_ASSIGNED', 'OUT_FOR_DELIVERY', 'FAILED_DELIVERY', 'DELIVERED'].includes(order.order_status) ? 'bg-emerald-500' : 'bg-slate-200 dark:bg-slate-700'}`} title="2. Confirmed" />
+                          <div className={`h-1.5 rounded-full transition-all ${['PICKING', 'PACKING', 'PREPARING', 'READY_FOR_PICKUP', 'RIDER_ASSIGNED', 'OUT_FOR_DELIVERY', 'FAILED_DELIVERY', 'DELIVERED'].includes(order.order_status) ? 'bg-emerald-500' : 'bg-slate-200 dark:bg-slate-700'}`} title="3. Picking & Packing" />
+                          <div className={`h-1.5 rounded-full transition-all ${order.order_status === 'FAILED_DELIVERY' ? 'bg-amber-500' : ['RIDER_ASSIGNED', 'OUT_FOR_DELIVERY', 'DELIVERED'].includes(order.order_status) ? 'bg-emerald-500' : 'bg-slate-200 dark:bg-slate-700'}`} title="4. Rider & Delivery" />
                         </div>
+                        {order.delivery_otp_preview && !isDelivered && (
+                          <div className="mt-1.5 flex items-center justify-between text-[11px] bg-emerald-50 dark:bg-emerald-950/40 px-2 py-1 rounded-lg border border-emerald-200/70 dark:border-emerald-800/50">
+                            <span className="font-semibold text-emerald-800 dark:text-emerald-300">Delivery Verification OTP</span>
+                            <span className="font-mono font-black tracking-widest text-emerald-700 dark:text-emerald-200">{order.delivery_otp_preview}</span>
+                          </div>
+                        )}
                       </div>
                     ) : (
                       <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 text-xs text-rose-800 dark:text-rose-300">
@@ -1630,11 +1727,11 @@ export const EcommerceOrdersView: React.FC = () => {
                         <button
                           type="button"
                           disabled={isUpdatingStatus === order.id}
-                          onClick={() => handleUpdateStatus(order.id, 'PREPARING')}
+                          onClick={() => setPackingOrder(order)}
                           className="flex-1 h-11 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
                         >
                           <Package className="w-4 h-4 text-white" />
-                          <span>Pack Order</span>
+                          <span>FEFO Pick & Pack</span>
                         </button>
                         <button
                           type="button"
@@ -1649,15 +1746,27 @@ export const EcommerceOrdersView: React.FC = () => {
 
                     {isPreparing && (
                       <div className="flex items-center gap-2 pt-1">
-                        <button
-                          type="button"
-                          disabled={isUpdatingStatus === order.id}
-                          onClick={() => setAssignRiderOrder(order)}
-                          className="flex-1 h-11 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
-                        >
-                          <Truck className="w-4 h-4 text-white" />
-                          <span>Assign Rider</span>
-                        </button>
+                        {isReadyForPickup ? (
+                          <button
+                            type="button"
+                            disabled={isUpdatingStatus === order.id}
+                            onClick={() => setAssignRiderOrder(order)}
+                            className="flex-1 h-11 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+                          >
+                            <Truck className="w-4 h-4 text-white" />
+                            <span>Assign Rider</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={isUpdatingStatus === order.id}
+                            onClick={() => handleUpdateStatus(order.id, 'READY_FOR_PICKUP')}
+                            className="flex-1 h-11 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+                          >
+                            <CheckCircle2 className="w-4 h-4 text-white" />
+                            <span>Mark Ready for Pickup</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => setPackingOrder(order)}
@@ -1673,6 +1782,56 @@ export const EcommerceOrdersView: React.FC = () => {
                           title="Print Slip"
                         >
                           <Printer className="w-4 h-4 text-emerald-600" />
+                        </button>
+                      </div>
+                    )}
+
+                    {isRiderAssigned && (
+                      <div className="flex items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          disabled={isUpdatingStatus === order.id}
+                          onClick={() => handleUpdateStatus(order.id, 'OUT_FOR_DELIVERY')}
+                          className="flex-1 h-11 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+                        >
+                          <Truck className="w-4 h-4 text-white" />
+                          <span>Dispatch Rider</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setNavigationOrder(order)}
+                          className="h-11 w-11 rounded-xl bg-blue-50 hover:bg-blue-100 dark:bg-[#1A2A25] text-blue-700 dark:text-blue-300 flex items-center justify-center border border-blue-200 dark:border-blue-800 cursor-pointer shrink-0 active:scale-95"
+                          title="Route Map"
+                        >
+                          <Compass className="w-4 h-4 text-blue-600" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setReceiptOrder(order)}
+                          className="h-11 w-11 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-[#1A2A25] text-slate-700 dark:text-slate-300 flex items-center justify-center border border-slate-200 dark:border-[#24352F] cursor-pointer shrink-0 active:scale-95"
+                          title="Print Slip"
+                        >
+                          <Printer className="w-4 h-4 text-emerald-600" />
+                        </button>
+                      </div>
+                    )}
+
+                    {isFailedDelivery && (
+                      <div className="flex items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setAssignRiderOrder(order)}
+                          className="flex-1 h-11 px-4 rounded-xl bg-amber-600 hover:bg-amber-700 active:scale-95 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+                        >
+                          <Truck className="w-4 h-4 text-white" />
+                          <span>Re-Assign Rider</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setCancelModalOrder(order)}
+                          className="h-11 px-3 rounded-xl border border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-400 text-xs font-bold cursor-pointer shrink-0 active:scale-95"
+                        >
+                          Cancel
                         </button>
                       </div>
                     )}
@@ -2017,24 +2176,33 @@ export const EcommerceOrdersView: React.FC = () => {
           orderId={assignRiderOrder.id}
           orderNumber={assignRiderOrder.order_no}
           customerName={assignRiderOrder.customer_name}
-          currentRiderName={assignRiderOrder.delivery_partner_name}
-          currentRiderPhone={assignRiderOrder.delivery_partner_phone}
-          currentRiderVehicle={assignRiderOrder.delivery_partner_vehicle}
+          currentRiderName={assignRiderOrder.delivery_partner_name ?? undefined}
+          currentRiderPhone={assignRiderOrder.delivery_partner_phone ?? undefined}
+          currentRiderVehicle={assignRiderOrder.delivery_partner_vehicle ?? undefined}
           onRiderAssigned={(rider) => {
             setOrders((prev) =>
               prev.map((o) =>
                 o.id === assignRiderOrder.id
                   ? {
                     ...o,
+                    assigned_rider_id: rider.rider_id ?? o.assigned_rider_id,
+                    order_status: ['CONFIRMED', 'PICKING', 'PACKING', 'PREPARING', 'READY_FOR_PICKUP', 'FAILED_DELIVERY'].includes(o.order_status)
+                      ? 'RIDER_ASSIGNED'
+                      : o.order_status,
                     delivery_partner_name: rider.rider_name,
                     delivery_partner_phone: rider.rider_phone,
                     delivery_partner_vehicle: rider.rider_vehicle,
                     delivery_notes: rider.notes || o.delivery_notes,
+                    delivery_otp_preview: rider.delivery_otp_preview || o.delivery_otp_preview,
                   }
                   : o
               )
             );
-            showToast(`🛵 Assigned ${rider.rider_name} to Order #${assignRiderOrder.order_no}`);
+            showToast(
+              `🛵 Assigned ${rider.rider_name} to Order #${assignRiderOrder.order_no}${
+                rider.delivery_otp_preview ? ` • OTP: ${rider.delivery_otp_preview}` : ''
+              }`
+            );
           }}
         />
       )}

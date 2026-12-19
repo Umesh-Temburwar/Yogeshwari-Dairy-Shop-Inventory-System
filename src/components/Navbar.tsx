@@ -1,10 +1,12 @@
 import React, { useState, useRef, useEffect } from 'react';
-import ydoLogo from '../assets/YDO_logo.jpg';
+import { QuickerStoreLogo } from './Common/QuickerStoreLogo';
+import { useActiveStoreProfile } from '../services/storeProfileService';
 import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { useRealtimeStatus } from '../hooks/useRealtimeStatus';
 import { useStore } from '../context/StoreContext';
+import { PLATFORM_BRANDING } from '../config/branding';
 import { 
   PanelLeftClose, 
   PanelLeft,
@@ -35,10 +37,11 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenAppDownload,
 }) => {
   const { t, language } = useLanguage();
-  const { user, role, signOut, avatarUrl, hasCustomAvatar } = useAuth();
+  const { user, role, workerProfile, signOut, avatarUrl, hasCustomAvatar } = useAuth();
   const { resolvedTheme, toggleTheme } = useTheme();
   const realtimeStatus = useRealtimeStatus();
   const { activeView, setActiveView, metrics } = useStore();
+  const activeStore = useActiveStoreProfile();
 
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
@@ -64,17 +67,23 @@ export const Navbar: React.FC<NavbarProps> = ({
     };
   }, [isProfileMenuOpen]);
 
-  // Active User display name: Nikhil Sakhare (Owner) vs Nilesh Sakhare (Admin)
-  const currentUserName = 
-    role === 'Owner' || user?.email?.toLowerCase().includes('yogeshwari')
+  const currentUserName =
+    typeof user?.user_metadata?.full_name === 'string' && user.user_metadata.full_name.trim()
+      ? user.user_metadata.full_name.trim()
+      : user?.email?.toLowerCase().includes('yogeshwari')
       ? 'Nikhil Sakhare'
-      : role === 'Admin' || user?.email?.toLowerCase().includes('nilu')
+      : user?.email?.toLowerCase().includes('nilu')
       ? 'Nilesh Sakhare'
-      : (user?.user_metadata?.full_name || 'Nikhil Sakhare');
+      : role === 'Owner'
+      ? 'Shop Owner'
+      : 'Store Worker';
 
-  const roleLabel = role === 'Owner'
-    ? ('Shop Owner')
-    : ('Counter Admin');
+  const roleLabel =
+    role === 'Owner'
+      ? 'Shop Owner'
+      : workerProfile?.workerCode
+      ? `${workerProfile.staffRole} (${workerProfile.workerCode})`
+      : 'Counter Admin';
 
   return (
     <header className="sticky top-0 z-30 min-h-16 w-full bg-white/95 dark:bg-[#131F1B]/95 backdrop-blur-md border-b border-slate-100 sm:border-slate-200 dark:border-[#24352F]/40 shadow-xs shrink-0 transition-colors duration-150 pt-[env(safe-area-inset-top,0px)]">
@@ -92,26 +101,14 @@ export const Navbar: React.FC<NavbarProps> = ({
             {isSidebarCollapsed ? <PanelLeft className="w-5 h-5" /> : <PanelLeftClose className="w-5 h-5" />}
           </button>
 
-          {/* Brand Logo - 36px on mobile */}
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white p-0.5 shadow-md border-2 border-emerald-500/40 dark:border-emerald-500/60 ring-2 ring-emerald-500/10 flex items-center justify-center shrink-0 overflow-hidden transition-transform hover:scale-105">
-            <img 
-              src={ydoLogo} 
-              alt="Yogeshwari Dairy Logo" 
-              className="w-full h-full rounded-full object-cover scale-105"
-              onError={(e) => {
-                const target = e.currentTarget;
-                if (!target.src.endsWith('/YDO_logo.png')) {
-                  target.src = '/YDO_logo.png';
-                }
-              }}
-            />
-          </div>
+          {/* Quicker Store Brand Icon + Platform & Active Store Title */}
+          <QuickerStoreLogo size="sm" showWordmark={false} />
 
-          {/* Shop Title - single line, truncate, online dot beside title */}
+          {/* Platform & Active Store Title - single line, truncate, online dot beside title */}
           <div className="min-w-0 truncate">
             <div className="flex items-center gap-1.5">
               <span className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-[#E7F0EC] tracking-tight truncate">
-                {t('shopName')}
+                {PLATFORM_BRANDING.appName}
               </span>
               <span className="relative flex h-2 w-2 shrink-0" title={realtimeStatus === 'CONNECTED' ? 'Online' : 'Syncing'}>
                 {realtimeStatus === 'CONNECTED' ? (
@@ -124,11 +121,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                 )}
               </span>
               <span className="hidden md:inline-block px-1.5 py-0.5 text-[10px] font-bold rounded-md bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40 shrink-0">
-                {t('erpBadge')}
+                {PLATFORM_BRANDING.appSubtitle}
+              </span>
+              <span className="hidden lg:inline-block px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-md bg-slate-100 dark:bg-[#1A2A25] text-slate-600 dark:text-[#8FA69C] border border-slate-200 dark:border-[#24352F] shrink-0">
+                {activeStore.code}
               </span>
             </div>
-            <p className="text-xs text-slate-500 dark:text-[#8FA69C] font-medium truncate hidden xl:block">
-              {t('shopSubtitle')}
+            <p className="text-[11px] text-slate-500 dark:text-[#8FA69C] font-medium truncate">
+              Active Store: <span className="font-semibold text-slate-700 dark:text-slate-200">{activeStore.name}</span>
             </p>
           </div>
         </div>

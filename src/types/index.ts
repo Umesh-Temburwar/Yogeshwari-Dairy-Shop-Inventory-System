@@ -39,6 +39,7 @@ export interface Product {
   selling_price: number;
   stock_quantity: number;
   min_stock_alert: number;
+  shelf_life_days?: number;
   barcode?: string;
   image_url?: string;
   image_source?: string;
@@ -105,6 +106,7 @@ export interface Sale {
   created_by_role?: UserRole;
   admin_slot?: 1 | 2 | null;
   counter_name?: string;
+  idempotency_key?: string;
 }
 
 export type ExpiryStatus =
@@ -340,15 +342,43 @@ export interface AdminActivity {
   created_at: string;
 }
 
-// Phase 78 & 4: E-Commerce Customer Orders
-export type EcommerceOrderStatus = 
-  | 'PLACED' 
-  | 'CONFIRMED' 
-  | 'PREPARING' 
-  | 'OUT_FOR_DELIVERY' 
-  | 'DELIVERED' 
-  | 'CANCELLED' 
+// Phase 78, 79 & 85: E-Commerce Customer Orders (Quick-Commerce Lifecycle)
+export type EcommerceOrderStatus =
+  | 'PLACED'
+  | 'CONFIRMED'
+  | 'PICKING'
+  | 'PACKING'
+  | 'PREPARING'
+  | 'READY_FOR_PICKUP'
+  | 'RIDER_ASSIGNED'
+  | 'OUT_FOR_DELIVERY'
+  | 'DELIVERED'
+  | 'FAILED_DELIVERY'
+  | 'CANCELLED'
   | 'REJECTED';
+
+export interface StoreRider {
+  id: string;
+  profile_id?: string | null;
+  store_id?: string | null;
+  full_name: string;
+  phone: string;
+  vehicle_no?: string | null;
+  vehicle_type?: string;
+  duty_status: 'ONLINE' | 'BUSY' | 'OFFLINE';
+  is_verified?: boolean;
+  is_active: boolean;
+  current_lat?: number | null;
+  current_lng?: number | null;
+}
+
+export interface OrderFefoAllocation {
+  order_item_id: string;
+  batch_id: string;
+  batch_no: string;
+  expiry_date: string;
+  quantity: number;
+}
 
 export type EcommercePaymentMethod = 'COD' | 'ONLINE_UPI' | 'RAZORPAY' | 'WALLET' | 'UPI' | 'ONLINE';
 export type EcommercePaymentStatus = 'PENDING' | 'PAID' | 'FAILED' | 'REFUNDED';
@@ -362,6 +392,8 @@ export interface EcommerceOrderItem {
   unit: string;
   unit_price: number;
   quantity: number;
+  packed_quantity?: number;
+  shelf_location?: string | null;
   total_price: number;
   created_at?: string;
 }
@@ -401,6 +433,14 @@ export interface EcommerceOrder {
   delivery_partner_vehicle?: string | null;
   assigned_rider_id?: string | null;
   assigned_at?: string | null;
+  picking_started_at?: string | null;
+  packed_at?: string | null;
+  ready_for_pickup_at?: string | null;
+  rider_accepted_at?: string | null;
+  dispatched_at?: string | null;
+  delivery_otp_preview?: string | null;
+  cod_collected_amount?: number | null;
+  failed_reason?: string | null;
   rejection_reason?: string | null;
   cancellation_reason?: string | null;
   cancelled_at?: string | null;

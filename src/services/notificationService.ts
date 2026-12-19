@@ -80,12 +80,12 @@ export const requestNotificationPermission = async (): Promise<NotificationStatu
       try {
         const title = '🥛 Yogeshwari Dairy Alerts Active';
         const body = 'Order notifications are enabled! You will be alerted when new orders arrive.';
-        const options: NotificationOptions = {
+        const options: NotificationOptions & { vibrate?: number[] } = {
           body,
           icon: '/YDO_logo.png',
           badge: '/YDO_logo.png',
           tag: 'ydo-alerts-active',
-          vibrate: [200, 100, 200] as any,
+          vibrate: [200, 100, 200],
         };
 
         if (isServiceWorkerSupported()) {
@@ -132,7 +132,7 @@ export const registerPushSubscription = async (): Promise<PushSubscription | nul
           userVisibleOnly: true,
           applicationServerKey: urlBase64ToUint8Array(
             'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZ_WJJPz520rqqxnqAEfINb250G_6n395kW85zk'
-          ),
+          ) as unknown as BufferSource,
         });
       } catch (subErr) {
         console.warn('PushManager subscription registration note:', subErr);
@@ -218,14 +218,14 @@ export const showOrderNotification = async (order: {
 
   const title = `🔔 New Online Order #${order.orderNo}`;
   const body = `${order.customerName} • ₹${order.amount}\nTap to open, pack & accept order`;
-  const options: NotificationOptions = {
+  const options: NotificationOptions & { vibrate?: number[]; renotify?: boolean } = {
     body,
     icon: '/YDO_logo.png',
     badge: '/YDO_logo.png',
     tag: `order-${order.orderNo}`,
     renotify: true,
     requireInteraction: true,
-    vibrate: [400, 150, 400, 150, 400, 600] as any,
+    vibrate: [400, 150, 400, 150, 400, 600],
     data: {
       url: `/#view=ecommerce-orders`,
       orderNo: order.orderNo,

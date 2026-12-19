@@ -1,0 +1,24 @@
+# Quicker Control — 20-Module Feature Compatibility Matrix
+
+| Module | Support Status | Existing Backend Endpoints | Missing / Extension Required |
+| :--- | :--- | :--- | :--- |
+| **1. Authentication & Security** | **READY FOR FRONTEND INTEGRATION** | `POST /auth/login`, `GET /auth/me`, `POST /auth/logout`, `POST /auth/forgot-password` | MFA requires Supabase Auth TOTP config (**EXTERNAL CONFIGURATION REQUIRED**) |
+| **2. Executive Dashboard** | **READY FOR FRONTEND INTEGRATION** (Partial Metrics) | `/super-admin/analytics/revenue`, `/analytics/inventory`, `/orders/live`, `/stores`, `/riders` | Add date-range filter, Today revenue, COD outstanding sum, expiry alert count, trend time-series (**BACKEND EXTENSION REQUIRED**) |
+| **3. Live Operations Center** | **READY FOR FRONTEND INTEGRATION** | `GET /super-admin/orders/live`, `GET /ecommerce/admin/orders`, `PATCH /ecommerce/admin/orders/:id/status`, `POST /assign-rider`, `/super-admin/riders` | Server-side delay SLA alerts & incident ticket entity (**OPTIONAL FUTURE FEATURE**) |
+| **4. Order Management** | **READY** (Admin Cancel Gap!) | `/super-admin/orders/live`, `/ecommerce/admin/orders`, `GET /ecommerce/orders/:id`, `PATCH /status`, `POST /assign-rider` | Server pagination/search + Super Admin atomic cancellation calling `fn_cancel_ecommerce_order_atomic` (**BACKEND EXTENSION REQUIRED**) |
+| **5. Store Management** | **DATABASE MIGRATION REQUIRED** | `GET /super-admin/stores`, `PATCH /stores/:id/status`, `GET /stores/:id/performance`, `GET/PUT /ecommerce/.../delivery-zones` | `POST /super-admin/stores` + store-scoped filters in queries (`store_id`) for multi-store (**BACKEND EXTENSION REQUIRED**) |
+| **6. Delivery Partner Mgmt** | **DATABASE MIGRATION REQUIRED** | `GET /super-admin/riders`, `PATCH /super-admin/riders/:id/status`, `POST /ecommerce/admin/orders/:id/assign-rider` | `POST /super-admin/riders` onboarding + per-rider earnings/failure metrics (**BACKEND EXTENSION REQUIRED**) |
+| **7. Live Fleet Map** | **DATABASE MIGRATION REQUIRED** | `GET /super-admin/riders` (`current_lat/lng`) + Realtime `riders` & `rider_location_logs` | Multi-store viewport filtering only needed once multiple stores exist |
+| **8. Dispatch Management** | **READY FOR FRONTEND INTEGRATION** | `POST /ecommerce/admin/orders/:id/assign-rider`, `GET /super-admin/riders` | Optional backend auto-dispatch scoring endpoint (**OPTIONAL FUTURE FEATURE**) |
+| **9. Customer Management** | **READY** (Summary Only) | `GET /super-admin/customers` (masked summary from last 200 orders) | Search/pagination, profile `is_active` suspension, customer order history endpoint (**BACKEND EXTENSION REQUIRED**) |
+| **10. Product Catalogue** | **READY FOR FRONTEND INTEGRATION** | `/products*`, `/categories*`, `/brands*`, `/units*` | Store-specific override pricing & bulk CSV import endpoint (**BACKEND EXTENSION REQUIRED**) |
+| **11. Inventory Monitoring** | **READY FOR FRONTEND INTEGRATION** | `GET /super-admin/analytics/inventory`, `GET /stock/overview`, `GET /stock/expiry` | Stock movement history API (`stock_movements`) (**BACKEND EXTENSION REQUIRED**) |
+| **12. Promotions & Coupons** | **BACKEND + DB EXTENSION REQUIRED** | `promotional_banners` table (`83_phase83`) only | Express CRUD `/super-admin/banners*` + coupon schema & endpoints (**DATABASE MIGRATION + BACKEND EXTENSION REQUIRED**) |
+| **13. Finance & Revenue** | **READY** (Totals Only) | `GET /super-admin/analytics/revenue` | Cash vs UPI vs COD split, Expenses, Refunds, Delivery fees & date-range queries (**BACKEND EXTENSION REQUIRED**) |
+| **14. COD & Rider Settlements** | **DATABASE MIGRATION REQUIRED** | `POST /super-admin/riders/:id/settle-cod` | `GET /super-admin/settlements`, per-rider unsettled COD balance, reject/dispute settlement (**BACKEND EXTENSION REQUIRED**) |
+| **15. Analytics & Reports** | **BACKEND EXTENSION REQUIRED** | `/analytics/revenue`, `/analytics/inventory` | Category/product/rider performance, cancellation/failure stats, server CSV/PDF reports |
+| **16. Staff & Role Mgmt** | **READY** (Create Only) | `POST /auth/register` | `GET /super-admin/staff`, `PATCH /staff/:id/role`, `PATCH /staff/:id/status` (**BACKEND EXTENSION REQUIRED**) |
+| **17. Notification Center** | **DATABASE MIGRATION REQUIRED** | Table `public.app_notifications` (`85_phase85`) + Realtime | `GET /super-admin/notifications` & `PATCH .../read` (**BACKEND EXTENSION REQUIRED**) |
+| **18. Audit Logs** | **DATABASE MIGRATION REQUIRED** | `GET /super-admin/audit-logs?limit=` | Filter by actor/action/entity/date (**BACKEND EXTENSION REQUIRED**) |
+| **19. System Settings** | **READY FOR FRONTEND INTEGRATION** | `GET/PATCH /super-admin/settings/global` | Platform branding/feature flag table (**OPTIONAL FUTURE FEATURE**) |
+| **20. System Health** | **READY FOR FRONTEND INTEGRATION** | `GET /health`, Realtime connection state | Backend DB latency ping check (`SELECT 1`) (**BACKEND EXTENSION REQUIRED**) |

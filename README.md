@@ -1,13 +1,25 @@
-# 🥛 Yogeshwari Dairy Shop & Inventory Management System
+# ⚡ Quicker Store (`quickerstore`) — Store Partner Platform
 
-[![](https://img.shields.io/badge/Version-v2.0.0--ERP-emerald)](https://github.com/your-org/Yogeshwari-Dairy-Shop-Inventory-System)
+> **Quicker Quick-Commerce Ecosystem** — *Faster Shopping. Smarter Living.*
+> **Registered Active Store:** `Yogeshwari Dairy Products` (**Store ID:** `YOGESHWARI_MAIN` • Single Active Store)
+> *(Pre-Launch Brand Check: Verify Quicker trademark & domain availability against Quikr before commercial release.)*
+
+| App | Name | Repo | Role |
+| :--- | :--- | :--- | :--- |
+| Customer App | **Quicker** | `quicker-customer` | Shopping Storefront & Live Order Tracking |
+| Store Partner *(This App)* | **Quicker Store** (`quickerstore`) | `quicker-store` | Inventory, FEFO Batches, POS Billing & Dark-Store Dispatch |
+| Delivery Rider App | **Quicker Partner** | `quicker-partner` | Pickup, Live GPS, Delivery OTP & COD Settlement |
+| Super Admin Platform | **Quicker Control** | `quicker-control` | Platform Analytics, Store Control & Audit Monitoring |
+| Shared API | **Quicker Backend** | `quicker-backend` | Express `/api/v1` + Single Supabase PostgreSQL |
+
+[![](https://img.shields.io/badge/Version-v2.0.0--QuickerStore-emerald)](https://github.com/your-org/Yogeshwari-Dairy-Shop-Inventory-System)
 [![](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 [![](https://img.shields.io/badge/Node-18%2B-red)](https://nodejs.org/)
-[![](https://img.shields.io/badge/React-18-blue)](https://reactjs.org/)
+[![](https://img.shields.io/badge/React-19-blue)](https://reactjs.org/)
 [![](https://img.shields.io/badge/Supabase-PostgreSQL-teal)](https://supabase.com/)
-[![](https://img.shields.io/badge/Tests-24%20Passing-brightgreen)](#-automated-testing)
+[![](https://img.shields.io/badge/Tests-62%20Passing-brightgreen)](#-automated-testing)
 
-A production-ready, enterprise-grade dairy shop **inventory, barcode tracking, point-of-sale (POS), and billing** system designed for high-throughput single-shop workflows with batch-wise FEFO expiry management, customer udhar ledger, and role-based access control (RBAC).
+A production-ready **Quick-Commerce Store Partner (`quickerstore`), Inventory ERP, Barcode Tracking, POS Billing & E-Commerce Fulfillment** platform currently operating for **Yogeshwari Dairy Products (`YOGESHWARI_MAIN`)** with batch-wise FEFO expiry management, customer udhar ledger, and role-based access control (RBAC).
 
 ---
 

@@ -236,9 +236,9 @@ export const QuickProductRegisterModal: React.FC<QuickProductRegisterModalProps>
               <p className="text-[11px] text-emerald-100 flex items-center gap-1.5 mt-0.5">
                 <Barcode className="w-3.5 h-3.5" />
                 <span className="font-mono font-bold tracking-wider">{cleanBarcode}</span>
-                {validation.type && (
+                {validation.format && (
                   <span className="px-1.5 py-0.2 rounded bg-white/20 text-[10px] font-semibold">
-                    {validation.type}
+                    {validation.format}
                   </span>
                 )}
               </p>

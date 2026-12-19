@@ -1,7 +1,7 @@
 import React from 'react';
 import { ChevronRight } from 'lucide-react';
 
-export type SettingRowTone = 'emerald' | 'amber' | 'red';
+export type SettingRowTone = 'emerald' | 'amber' | 'red' | 'rose' | 'teal';
 
 interface SettingSectionProps {
   title: string;
@@ -76,7 +76,9 @@ interface SettingRowProps {
 const TONE_CLASSES: Record<SettingRowTone, string> = {
   emerald: 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400',
   amber: 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-400',
-  red: 'bg-red-50 dark:bg-rose-950/50 text-red-600 dark:text-rose-400'
+  red: 'bg-red-50 dark:bg-rose-950/50 text-red-600 dark:text-rose-400',
+  rose: 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400',
+  teal: 'bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-400'
 };
 
 export const SettingRow: React.FC<SettingRowProps> = ({

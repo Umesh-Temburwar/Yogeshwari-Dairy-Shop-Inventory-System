@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import ydoLogo from '../../assets/YDO_logo.jpg';
 import { Sparkles, ShieldCheck } from 'lucide-react';
-import { useLanguage } from '../../context/LanguageContext';
+import { PLATFORM_BRANDING } from '../../config/branding';
+import { QuickerStoreLogo } from './QuickerStoreLogo';
+import { useActiveStoreProfile } from '../../services/storeProfileService';
 
 interface SplashScreenProps {
   isAppReady: boolean;
@@ -14,7 +15,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
   onFinished,
   minDurationMs = 1400,
 }) => {
-  const { language } = useLanguage();
+  const activeStore = useActiveStoreProfile();
   const [hasEntered, setHasEntered] = useState(false);
   const [progress, setProgress] = useState(15);
   const [isExiting, setIsExiting] = useState(false);
@@ -23,7 +24,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
   // Status message based on current progress
   const getStatusText = (val: number) => {
     if (val < 40) {
-      return 'Initializing Dairy ERP...';
+      return `Initializing ${PLATFORM_BRANDING.appName}...`;
     } else if (val < 85) {
       return 'Connecting Cloud Database...';
     } else {
@@ -99,24 +100,13 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
           {/* Subtle Outer Pulsing Halo */}
           <div className="absolute -inset-3 rounded-full bg-gradient-to-tr from-emerald-500/30 to-teal-400/20 blur-lg animate-splash-glow" />
 
-          {/* Main Circular Logo Badge */}
-          <div className="relative w-28 h-28 sm:w-36 sm:h-36 rounded-full bg-white p-1.5 shadow-2xl shadow-emerald-600/30 ring-4 ring-emerald-500/30 dark:ring-emerald-400/40 border-2 border-white flex items-center justify-center overflow-hidden">
-            {/* The Authentic YDO Circular Logo */}
-            <img
-              src={ydoLogo}
-              alt="Yogeshwari Dairy Logo"
-              className="w-full h-full rounded-full object-cover scale-105"
-              onError={(e) => {
-                const target = e.currentTarget;
-                if (!target.src.endsWith('/YDO_logo.png')) {
-                  target.src = '/YDO_logo.png';
-                }
-              }}
-            />
+          {/* Main Quicker Store Emblem */}
+          <div className="relative w-28 h-28 sm:w-36 sm:h-36 rounded-3xl bg-white dark:bg-[#131F1B] p-3 shadow-2xl shadow-emerald-600/30 ring-4 ring-emerald-500/30 dark:ring-emerald-400/40 border-2 border-white/80 dark:border-emerald-800/50 flex items-center justify-center overflow-hidden">
+            <QuickerStoreLogo size="lg" showWordmark={false} className="scale-125" />
 
             {/* Shimmer Light Reflection Sweep */}
-            <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-full">
-              <div className="w-full h-full bg-gradient-to-r from-transparent via-white/40 to-transparent animate-shimmer-sweep" />
+            <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-3xl">
+              <div className="w-full h-full bg-gradient-to-r from-transparent via-white/30 to-transparent animate-shimmer-sweep" />
             </div>
           </div>
         </div>
@@ -125,15 +115,18 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         <div className="space-y-1.5 mb-5 max-w-sm">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/50 text-emerald-800 dark:text-emerald-300 text-[11px] font-extrabold tracking-wider shadow-xs mb-1">
             <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            <span>YOGESHWARI DAIRY ERP</span>
+            <span>{PLATFORM_BRANDING.appSubtitle.toUpperCase()}</span>
           </div>
 
           <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">
-            {'Yogeshwari Dairy Products'}
+            {PLATFORM_BRANDING.appName}
           </h1>
 
           <p className="text-xs sm:text-sm font-semibold text-emerald-700 dark:text-emerald-400">
-            {'Our Purity... Your Trust...'}
+            Active Store: {activeStore.name}
+          </p>
+          <p className="text-[11px] font-mono text-slate-500 dark:text-[#8FA69C]">
+            Store ID: {activeStore.code} &bull; {PLATFORM_BRANDING.tagline}
           </p>
         </div>
 

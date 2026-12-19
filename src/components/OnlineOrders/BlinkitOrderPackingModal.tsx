@@ -20,7 +20,7 @@ import {
   playScanErrorChime,
   playScanCompleteChime,
 } from '../../utils/audioChime';
-import { updateOrderPackingProgress, updateOnlineOrderStatus } from '../../services/onlineOrdersService';
+import { updateOrderPackingProgress, fetchOrderAllocationsAndShelves } from '../../services/onlineOrdersService';
 import { useStore } from '../../context/StoreContext';
 
 export interface YogiMartOrderPackingModalProps {
@@ -36,8 +36,14 @@ export const YogiMartOrderPackingModal: React.FC<YogiMartOrderPackingModalProps>
   order,
   onOrderUpdated,
 }) => {
-  const { products } = useStore();
+  const { products, batches } = useStore();
   const inputRef = useRef<HTMLInputElement>(null);
+  const [allocationsMap, setAllocationsMap] = useState<
+    Record<string, Array<{ batch_no: string; expiry_date: string; quantity: number }>>
+  >({});
+  const [shelfMap, setShelfMap] = useState<
+    Record<string, { shelf_location?: string | null; bin_code?: string | null }>
+  >({});
 
   // Map of item_id -> quantity scanned
   const [scannedMap, setScannedMap] = useState<Record<string, number>>(() => {
@@ -64,14 +70,21 @@ export const YogiMartOrderPackingModal: React.FC<YogiMartOrderPackingModalProps>
   const isAllVerified = totalUnits > 0 && scannedUnits >= totalUnits;
   const progressPercent = totalUnits > 0 ? Math.min(100, Math.round((scannedUnits / totalUnits) * 100)) : 0;
 
-  // Auto focus barcode input field
+  // Auto focus barcode input field & load FEFO batch allocations + shelf hints
   useEffect(() => {
-    if (isOpen) {
-      setTimeout(() => {
-        inputRef.current?.focus();
-      }, 150);
-    }
-  }, [isOpen]);
+    if (!isOpen) return;
+    setTimeout(() => {
+      inputRef.current?.focus();
+    }, 150);
+
+    const productIds = (order.items || []).map((i) => i.product_id).filter(Boolean);
+    fetchOrderAllocationsAndShelves(order.id, productIds).then(
+      ({ allocationsByItem, shelfByProduct }) => {
+        setAllocationsMap(allocationsByItem);
+        setShelfMap(shelfByProduct);
+      }
+    );
+  }, [isOpen, order.id, order.items]);
 
   // Hardware Barcode Scanner listener (USB / Bluetooth Laser Gun)
   // Barcode guns rapidly emit key strokes (< 40ms) terminated by 'Enter'
@@ -241,15 +254,6 @@ export const YogiMartOrderPackingModal: React.FC<YogiMartOrderPackingModalProps>
         scannedMap,
         isAllVerified || advanceToReady
       );
-
-      if (advanceToReady && isAllVerified) {
-        // Advance status to OUT_FOR_DELIVERY or PREPARING
-        await updateOnlineOrderStatus(
-          order.id,
-          'PREPARING',
-          `[PACKED] All ${totalUnits} items barcode-verified by staff`
-        );
-      }
 
       onOrderUpdated?.(updated);
       onClose();
@@ -422,7 +426,7 @@ export const YogiMartOrderPackingModal: React.FC<YogiMartOrderPackingModalProps>
                           )}
                         </div>
 
-                        <div className="flex items-center gap-2 mt-0.5 text-[10px] font-mono text-slate-400">
+                        <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[10px] font-mono text-slate-400">
                           {barcode ? (
                             <span className="inline-flex items-center gap-0.5 text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
                               <Barcode className="w-3 h-3" />
@@ -431,6 +435,25 @@ export const YogiMartOrderPackingModal: React.FC<YogiMartOrderPackingModalProps>
                           ) : (
                             <span className="text-amber-600 dark:text-amber-400">
                               (No barcode • Tap verify)
+                            </span>
+                          )}
+                          {(allocationsMap[item.id]?.length
+                            ? allocationsMap[item.id]
+                            : batches
+                                .filter((b) => b.product_id === item.product_id && b.qty_remaining > 0)
+                                .sort((a, b) => new Date(a.expiry_date).getTime() - new Date(b.expiry_date).getTime())
+                                .slice(0, 1)
+                          ).map((lot, idx) => (
+                            <span
+                              key={idx}
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-100/80 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-semibold"
+                            >
+                              FEFO: {lot.batch_no} • Exp {lot.expiry_date}
+                            </span>
+                          ))}
+                          {(shelfMap[item.product_id]?.shelf_location || item.shelf_location) && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-blue-100/80 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 font-semibold">
+                              Shelf: {shelfMap[item.product_id]?.shelf_location || item.shelf_location}
                             </span>
                           )}
                           <span>₹{item.unit_price} each</span>

@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import ydoLogo from '../assets/YDO_logo.jpg';
+import { QuickerStoreLogo } from './Common/QuickerStoreLogo';
+import { useActiveStoreProfile } from '../services/storeProfileService';
 import { useStore, AppView } from '../context/StoreContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
+import { PLATFORM_BRANDING } from '../config/branding';
 import {
   House,
   ShoppingCart,
@@ -75,7 +77,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const { activeView, setActiveView, metrics } = useStore();
   const { t, tr } = useLanguage();
-  const { user, role, setRole, signOut, avatarUrl, hasCustomAvatar, ownerAvatarUrl } = useAuth();
+  const activeStore = useActiveStoreProfile();
+  const { user, role, workerProfile, setRole, signOut, avatarUrl, hasCustomAvatar, ownerAvatarUrl } = useAuth();
 
   // Collapsible group state persisted in localStorage
   // Default: all open on desktop (>=1024px); only active route's group open on mobile
@@ -206,20 +209,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isProfilePopoverOpen, isMobileOpen, onCloseMobile]);
 
-  // Active User display name: Nikhil Sakhare (Owner) vs Nilesh Sakhare (Admin)
   const currentUserName =
-    role === 'Owner' || user?.email?.toLowerCase().includes('yogeshwari')
+    typeof user?.user_metadata?.full_name === 'string' && user.user_metadata.full_name.trim()
+      ? user.user_metadata.full_name.trim()
+      : user?.email?.toLowerCase().includes('yogeshwari')
       ? 'Nikhil Sakhare'
-      : role === 'Admin' || user?.email?.toLowerCase().includes('nilu')
+      : user?.email?.toLowerCase().includes('nilu')
       ? 'Nilesh Sakhare'
-      : user?.user_metadata?.full_name || 'Nikhil Sakhare';
+      : role === 'Owner'
+      ? 'Shop Owner'
+      : 'Store Worker';
 
   const isOwnerUser =
-    !user?.email ||
-    user.email.toLowerCase() === 'yogeshwaridairy9896@gmail.com' ||
-    user.email.toLowerCase().includes('yogeshwari') ||
-    user.email.toLowerCase().includes('owner') ||
-    (user.user_metadata?.role === 'Owner' && !user.email.toLowerCase().includes('nilu'));
+    workerProfile !== null
+      ? workerProfile.isStoreOwner
+      : !user?.email ||
+        user.email.toLowerCase() === 'yogeshwaridairy9896@gmail.com' ||
+        user.email.toLowerCase().includes('yogeshwari') ||
+        user.email.toLowerCase().includes('owner') ||
+        (user.user_metadata?.role === 'Owner' && !user.email.toLowerCase().includes('nilu'));
 
   const expiringActionCount =
     (metrics.expiredBatchesCount || 0) +
@@ -489,26 +497,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
           {!rail ? (
             <>
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-full bg-white p-0.5 border border-emerald-500/40 shrink-0 overflow-hidden">
-                  <img
-                    src={ydoLogo}
-                    alt="Yogeshwari Dairy"
-                    className="w-full h-full rounded-full object-cover"
-                    onError={(e) => {
-                      const target = e.currentTarget;
-                      if (!target.src.endsWith('/YDO_logo.png')) {
-                        target.src = '/YDO_logo.png';
-                      }
-                    }}
-                  />
-                </div>
-                <div className="min-w-0 flex items-center gap-1.5">
-                  <span className="text-[14px] font-bold text-slate-900 dark:text-[#E7F0EC] tracking-tight truncate">
-                    {'Yogeshwari Dairy'}
-                  </span>
-                  <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 shrink-0">
-                    POS
-                  </span>
+                <QuickerStoreLogo size="sm" showWordmark={false} />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[14px] font-extrabold text-slate-900 dark:text-[#E7F0EC] tracking-tight truncate">
+                      {PLATFORM_BRANDING.appName}
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 shrink-0">
+                      POS
+                    </span>
+                  </div>
+                  <div className="text-[10px] font-medium text-slate-500 dark:text-[#8FA69C] truncate">
+                    {activeStore.name} • {activeStore.code}
+                  </div>
                 </div>
               </div>
 

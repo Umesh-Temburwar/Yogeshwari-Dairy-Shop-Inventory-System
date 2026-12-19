@@ -31,13 +31,29 @@ import {
   syncProfileAvatarsFromCloud
 } from '../lib/profilePhotoService';
 import defaultOwnerAvatar from '../assets/nikhil_avatar.png';
+import {
+  resolveWorkerLoginIdentifier,
+  normalizePermissions,
+  type WorkerPermissions,
+} from '../services/workerService';
+import { fetchActiveStoreProfile } from '../services/storeProfileService';
+
+export interface WorkerSessionProfile {
+  storeId: string | null;
+  username: string | null;
+  workerCode: string | null;
+  staffRole: string;
+  isStoreOwner: boolean;
+  permissions: WorkerPermissions;
+}
 
 interface AuthContextType {
   user: User | null;
   session: Session | null;
   isLoading: boolean;
   isGuest: boolean; // Always false; guest mode is removed for security
-  role: UserRole;   // Strictly 'Owner' or 'Admin'
+  role: UserRole;   // UI Role: 'Owner' or 'Admin'
+  workerProfile: WorkerSessionProfile | null;
   adminSlot: 1 | 2 | null; // 1 for Admin 1 (Counter), 2 for Admin 2 (Inventory), null for Owner
   setRole: (role: UserRole, slot?: 1 | 2 | null) => void;
   defaultRedirectView: 'dashboard' | 'pos' | 'inventory';
@@ -125,6 +141,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     getCachedOwnerAvatar()
   );
   const pendingUnlockVerifiedRef = useRef<boolean>(false);
+  const [workerProfile, setWorkerProfile] = useState<WorkerSessionProfile | null>(null);
   // Tracks whether a genuine Supabase cloud session was active in this tab
   const hadCloudSessionRef = useRef<boolean>(false);
   // Single-flight circuit breaker to prevent infinite refresh/recovery loops
@@ -134,14 +151,106 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     setSessionExpiredNotice(null);
   }, []);
 
+  const syncRoleAndWorkerProfileFromCloud = useCallback(async (authUser: User) => {
+    const userEmail = authUser.email?.trim().toLowerCase() || '';
+    const meta = (authUser.user_metadata || {}) as Record<string, unknown>;
+    const metaRole = typeof meta.role === 'string' ? meta.role : '';
+    const metaStoreId = typeof meta.store_id === 'string' ? meta.store_id : null;
+    const isLegacyAdmin = userEmail === 'nilusakhare2003@gmail.com' || userEmail.includes('nilu');
+
+    let resolvedDbRole = isLegacyAdmin ? 'Admin' : metaRole || 'Owner';
+    let isOwner =
+      !isLegacyAdmin &&
+      (resolvedDbRole.toLowerCase() === 'owner' ||
+        resolvedDbRole.toLowerCase() === 'store_admin' ||
+        !metaStoreId);
+    let resolvedStoreId: string | null = metaStoreId;
+    let resolvedUsername = typeof meta.username === 'string' ? meta.username : null;
+    let resolvedWorkerCode = typeof meta.worker_code === 'string' ? meta.worker_code : null;
+    let resolvedSlot: 1 | 2 | null = isOwner ? null : 1;
+    let resolvedPermissions = normalizePermissions(undefined, resolvedDbRole);
+
+    if (supabase) {
+      try {
+        let { data: prof } = await supabase
+          .from('profiles')
+          .select('role, admin_slot, store_id, is_store_owner, username, worker_code, custom_permissions')
+          .or(`id.eq.${authUser.id},auth_user_id.eq.${authUser.id}`)
+          .limit(1)
+          .maybeSingle();
+
+        if (!prof && userEmail) {
+          const byEmail = await supabase
+            .from('profiles')
+            .select('id, role, admin_slot, store_id, is_store_owner, username, worker_code, custom_permissions')
+            .eq('email', userEmail)
+            .limit(1)
+            .maybeSingle();
+          if (byEmail.data) {
+            prof = byEmail.data;
+            void supabase
+              .from('profiles')
+              .update({ auth_user_id: authUser.id, is_active: true })
+              .eq('id', byEmail.data.id);
+          }
+        }
+
+        if (prof) {
+          if (prof.role) resolvedDbRole = prof.role;
+          resolvedStoreId = prof.store_id ?? resolvedStoreId;
+          resolvedUsername = prof.username ?? resolvedUsername;
+          resolvedWorkerCode = prof.worker_code ?? resolvedWorkerCode;
+          resolvedSlot = (prof.admin_slot as 1 | 2 | null) ?? (isOwner ? null : 1);
+          if (typeof prof.is_store_owner === 'boolean') {
+            isOwner = prof.is_store_owner && !isLegacyAdmin;
+          } else {
+            isOwner =
+              !isLegacyAdmin &&
+              ['owner', 'store_admin'].includes(resolvedDbRole.toLowerCase());
+          }
+          resolvedPermissions = normalizePermissions(prof.custom_permissions, resolvedDbRole);
+        }
+      } catch {
+        // Fallback smoothly if Phase 87 columns are not migrated yet
+      }
+    }
+
+    const uiRole: UserRole = isOwner ? 'Owner' : 'Admin';
+    const nextSlot: 1 | 2 | null = uiRole === 'Admin' ? (resolvedSlot || 1) : null;
+
+    setRoleState(uiRole);
+    setAdminSlotState(nextSlot);
+    setWorkerProfile({
+      storeId: resolvedStoreId,
+      username: resolvedUsername,
+      workerCode: resolvedWorkerCode,
+      staffRole: resolvedDbRole,
+      isStoreOwner: isOwner,
+      permissions: resolvedPermissions,
+    });
+    try {
+      localStorage.setItem(ROLE_STORAGE_KEY, uiRole);
+      if (uiRole === 'Admin') {
+        localStorage.setItem(ADMIN_SLOT_STORAGE_KEY, String(nextSlot || 1));
+      } else {
+        localStorage.removeItem(ADMIN_SLOT_STORAGE_KEY);
+      }
+    } catch {}
+
+    void fetchActiveStoreProfile(resolvedStoreId);
+  }, []);
+
   const applyRoleForUser = useCallback((authUser: User) => {
     const userEmail = authUser.email?.trim().toLowerCase() || '';
-    const isAdmin = userEmail === 'nilusakhare2003@gmail.com' || userEmail.includes('nilu');
-    const nextRole: UserRole = isAdmin
-      ? 'Admin'
-      : authUser.user_metadata?.role === 'Admin' || authUser.user_metadata?.role === 'Owner'
-      ? (authUser.user_metadata.role as UserRole)
-      : 'Owner';
+    const meta = (authUser.user_metadata || {}) as Record<string, unknown>;
+    const metaRole = typeof meta.role === 'string' ? meta.role : '';
+    const metaStoreId = typeof meta.store_id === 'string' ? meta.store_id : null;
+    const isLegacyAdmin = userEmail === 'nilusakhare2003@gmail.com' || userEmail.includes('nilu');
+    const isWorkerFromMeta =
+      isLegacyAdmin ||
+      (Boolean(metaStoreId) && !['owner', 'store_admin'].includes(metaRole.toLowerCase())) ||
+      (Boolean(metaRole) && !['owner', 'store_admin'].includes(metaRole.toLowerCase()));
+    const nextRole: UserRole = isWorkerFromMeta ? 'Admin' : 'Owner';
     const nextSlot: 1 | 2 | null = nextRole === 'Admin' ? 1 : null;
 
     setRoleState(nextRole);
@@ -154,15 +263,19 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         localStorage.removeItem(ADMIN_SLOT_STORAGE_KEY);
       }
     } catch {}
-  }, []);
+    void syncRoleAndWorkerProfileFromCloud(authUser);
+  }, [syncRoleAndWorkerProfileFromCloud]);
 
   const setRole = (newRole: UserRole, slot: 1 | 2 | null = null) => {
-    // Access control enforcement: Admin account can ONLY use Admin profile
+    // Access control enforcement: Admin / Worker accounts can ONLY use Admin profile
     const cleanEmail = user?.email?.trim().toLowerCase() || '';
-    const isAdminAccount = cleanEmail === 'nilusakhare2003@gmail.com' || cleanEmail.includes('nilu');
+    const isAdminAccount =
+      cleanEmail === 'nilusakhare2003@gmail.com' ||
+      cleanEmail.includes('nilu') ||
+      (workerProfile !== null && !workerProfile.isStoreOwner);
 
     if (isAdminAccount && newRole === 'Owner') {
-      console.warn('Security policy: Admin account is strictly restricted to Admin profile only.');
+      console.warn('Security policy: Worker/Admin account is strictly restricted to Admin profile only.');
       return;
     }
 
@@ -490,15 +603,27 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   };
 
-  // Sign In with Email with Role-Based Redirection
+  // Sign In with Email, Username, or Worker ID with Role-Based Redirection
   const signInWithEmail = async (email: string, password: string) => {
     setIsLoading(true);
     setSessionExpiredNotice(null);
-    const cleanEmail = email.trim().toLowerCase();
+    const rawIdentifier = email.trim();
+    let cleanEmail = rawIdentifier.toLowerCase();
+
+    // Resolve Worker ID (e.g. WRK-01) or Username (e.g. rahul_pos) into its Supabase Auth login_email
+    const isStandardEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail);
+    if (!isStandardEmail) {
+      const resolved = await resolveWorkerLoginIdentifier(rawIdentifier);
+      if (!resolved.resolved || !resolved.login_email) {
+        setIsLoading(false);
+        return { error: { message: resolved.error || 'Worker ID or Username not found.' } };
+      }
+      cleanEmail = resolved.login_email.toLowerCase();
+    }
 
     // Recognized 1 Owner & 2 Admin credentials
     const { role: assignedRole, slot: assignedSlot, redirectView: initialRedirect, fullName: defaultFullName } = detectRoleAndSlot(cleanEmail);
-    let targetRedirect: 'dashboard' | 'pos' | 'inventory' = initialRedirect;
+    let targetRedirect: 'dashboard' | 'pos' | 'inventory' = isStandardEmail ? initialRedirect : 'pos';
 
     try {
       // 1. Try Supabase Auth
@@ -528,29 +653,26 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                 .eq('email', cleanEmail);
             } catch {}
 
-            // Fetch profile configuration if profiles table exists in Supabase
+            await syncRoleAndWorkerProfileFromCloud(data.user);
+
+            // Fetch redirect view if configured on profiles
             try {
               const { data: prof } = await supabase
                 .from('profiles')
-                .select('role, admin_slot, default_redirect_view')
-                .eq('email', cleanEmail)
+                .select('role, is_store_owner, default_redirect_view')
+                .or(`id.eq.${data.user.id},auth_user_id.eq.${data.user.id}`)
+                .limit(1)
                 .maybeSingle();
-
-              if (prof?.role) {
-                setRole(prof.role as UserRole, prof.admin_slot as 1 | 2 | null);
-              } else {
-                setRole(assignedRole, assignedSlot);
-              }
 
               if (prof?.default_redirect_view) {
                 const cleanView = prof.default_redirect_view.split(':')[0].trim();
                 if (cleanView === 'dashboard' || cleanView === 'pos' || cleanView === 'inventory') {
                   targetRedirect = cleanView;
                 }
+              } else if (prof && prof.is_store_owner === false) {
+                targetRedirect = 'pos';
               }
-            } catch {
-              setRole(assignedRole, assignedSlot);
-            }
+            } catch {}
 
             // Execute Role-Based Redirection
             try {
@@ -789,6 +911,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       }
       setUser(null);
       setSession(null);
+      setWorkerProfile(null);
       lockSecurity();
       try {
         localStorage.removeItem(LOCAL_USER_STORAGE_KEY);
@@ -930,6 +1053,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         isLoading,
         isGuest: false, // Permanently false
         role,
+        workerProfile,
         adminSlot,
         setRole,
         defaultRedirectView,

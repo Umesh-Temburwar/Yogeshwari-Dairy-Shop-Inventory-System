@@ -8,6 +8,8 @@ import supplierRoutes from './supplierRoutes.js';
 import stockRoutes from './stockRoutes.js';
 import aiRoutes from './aiRoutes.js';
 import ecommerceRoutes from './ecommerceRoutes.js';
+import riderRoutes from './riderRoutes.js';
+import superAdminRoutes from './superAdminRoutes.js';
 
 const router = Router();
 
@@ -20,6 +22,8 @@ router.use('/suppliers', supplierRoutes);
 router.use('/stock', stockRoutes);
 router.use('/ai', aiRoutes);
 router.use('/ecommerce', ecommerceRoutes);
+router.use('/rider', riderRoutes);
+router.use('/super-admin', superAdminRoutes);
 
 export default router;
 
